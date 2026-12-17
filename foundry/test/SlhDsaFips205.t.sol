@@ -21,7 +21,9 @@ contract SlhDsaFips205Test {
         (bool success, bytes memory ret) = verifier.staticcall(payload);
         gasUsed = g0 - gasleft();
         require(success && ret.length == 32, "unexpected revert or ret len");
-        ok = abi.decode(ret, (uint256)) == 1;
+        uint256 word = abi.decode(ret, (uint256));
+        require(word == 0 || word == 1, "non-boolean 32-byte return word");
+        ok = word == 1;
     }
 
     function test_openssl_fips205_shake_128s_valid_and_reject() public {

@@ -48,9 +48,12 @@ def shakeFee (m n : Nat) :=
 def verifierGas (p : Plan) (n : Nat) (cost : Nat → Nat → Nat := shakeFee) :=
   40 + startGas p cost n + forsGas p cost + htGas p cost + finishGas p.n
 
+def messageSize (p : Plan) (n : Nat) := n - fixedSize p
+
 def Answer (profile : Profile) (msg : Message fork) (gas : Nat) (st : State.TransactionState)
-    (ss : Substate) (e : Evm fork Nat) : Prop :=
-  ∃ g, g ≤ gas ∧ Halted false (wordBytes (if verifyData profile msg.data.toList then 1 else 0))
+    (ss : Substate) (e : Evm fork Nat) (cost : Nat → Nat → Nat := shakeFee) : Prop :=
+  ∃ g, g ≤ gas ∧ gas - g ≤ verifierGas (plan profile) (messageSize (plan profile) msg.data.size) cost ∧
+    Halted false (wordBytes (if verifyData profile msg.data.toList then 1 else 0))
     g st ss e
 
 theorem holds_list (b : ByteArray) : Holds b 0 b.toList.toByteArray := by
@@ -110,8 +113,8 @@ theorem valid_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
     (hm : (plan profile).plusC = true → message.length = 40)
     (hg : verifierGas (plan profile) message.length cost ≤ gas) :
     Spec fork (At code msg 0 [] .empty gas st ss rd)
-      (fun e => ∃ g, g ≤ gas ∧ Halted false
-        (wordBytes (if verify profile pk message sig then 1 else 0)) g st ss e) := by
+      (fun e => ∃ g, g ≤ gas ∧ gas - g ≤ verifierGas (plan profile) message.length cost ∧
+        Halted false (wordBytes (if verify profile pk message sig then 1 else 0)) g st ss e) := by
   obtain ⟨start, -, -, cf, forsAt, ch, lab, htAt, finish, hb⟩ := layout
   obtain ⟨hn, le, sigLen, -, mb, -, -, ht, -, hl, bits, hk1, hk2, ha1, ha2,
     spaceF, chains, spaceW⟩ := limits profile
@@ -184,16 +187,16 @@ theorem valid_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
     have answer : verify profile pk message sig = false := by
       rw [verify_eq_candidate hk hs hm, hroot]; rfl
     rw [answer]
-    exact ⟨e5, reach, result.1, g5, by unfold g at less; omega, result⟩
+    exact ⟨e5, reach, result.1, g5, by unfold g at less; omega,
+      by change gas - g5 ≤ verifierGas p message.length cost; unfold verifierGas; unfold g at less spent; omega, result⟩
   | some value =>
     rw [hroot] at result
     obtain ⟨b, atEnd, same, -, out⟩ := result
     rw [toNat_w256 fit2] at atEnd
     obtain ⟨last, r6, stopped, done⟩ := finish_verify_spec (gas := g5) hf finish hk hs hm hroot
       out root (by omega) (by omega) (by change finishGas p.n ≤ g5; omega) e5 atEnd
-    exact ⟨last, reach.trans r6, stopped, _, by unfold g at less; omega, done⟩
-
-def messageSize (p : Plan) (n : Nat) := n - fixedSize p
+    exact ⟨last, reach.trans r6, stopped, _, by unfold g at less; omega,
+      by change gas - (g5 - finishGas p.n) ≤ verifierGas p message.length cost; unfold verifierGas; unfold g at less spent; omega, done⟩
 
 def InputFits (p : Plan) (size : Nat) : Prop :=
   size < 2^256 ∧ (p.plusC = false → 0x2400+headerSize p+messageSize p size < 2^256)
@@ -203,7 +206,7 @@ theorem verifier_spec (hf : .dencun ≤ fork) (fit : InputFits (plan profile) ms
     (layout : VerifierLayout code profile q)
     (subr : (plan profile).plusC = false → ShakeSubroutine code q.shake cost msg st ss rd)
     (hg : verifierGas (plan profile) (messageSize (plan profile) msg.data.size) cost ≤ gas) :
-    Spec fork (At code msg 0 [] .empty gas st ss rd) (Answer profile msg gas st ss) := by
+    Spec fork (At code msg 0 [] .empty gas st ss rd) (Answer profile msg gas st ss (cost := cost)) := by
   by_cases bad : badLength (plan profile) msg.data.size
   · have paid : badGas (plan profile) ≤ gas := by
       unfold badGas
@@ -211,7 +214,7 @@ theorem verifier_spec (hf : .dencun ≤ fork) (fit : InputFits (plan profile) ms
       split <;> omega
     exact (wrong_length_verify_spec (st := st) (ss := ss) (rd := rd) hf layout.1.1
       layout.2.1 layout.2.2.1 fit.1 bad paid).consequence (fun _ x => x)
-        (fun _ y => ⟨_, Nat.sub_le _ _, y⟩)
+        (fun _ y => ⟨_, Nat.sub_le _ _, by unfold badGas verifierGas; split <;> omega, y⟩)
   let p := plan profile
   let input := msg.data.toList
   let pk := input.take (2*p.n)
@@ -245,8 +248,9 @@ theorem verifier_spec (hf : .dencun ≤ fork) (fit : InputFits (plan profile) ms
     (by unfold fixedSize at ok; omega)
   have data := holds_drop (n := fixedSize p) all (by omega)
   rw [Nat.zero_add] at signature data
-  exact valid_spec (profile := profile) (pk := pk) (message := message) (sig := sig) hf fit.1 layout
-    subr space (holds_take all _) hk signature hs data total hm (by rw [len]; exact hg)
+  exact (valid_spec (profile := profile) (pk := pk) (message := message) (sig := sig) hf fit.1 layout
+    subr space (holds_take all _) hk signature hs data total hm (by rw [len]; exact hg)).consequence
+    (fun _ x => x) (fun _ ⟨g, hle, hsp, hhalt⟩ => ⟨g, hle, by rw [← len]; exact hsp, hhalt⟩)
 
 variable {bound : Nat} {runChild : MessageRunner fork Nat bound} {evm : Evm fork Nat}
 
@@ -256,7 +260,7 @@ theorem verifier_runFrame (hf : .dencun ≤ fork) (fit : InputFits (plan profile
     (hg : verifierGas (plan profile) (messageSize (plan profile) msg.data.size) cost ≤ gas)
     (hp : At code msg 0 [] .empty gas st ss rd evm) (within : GasMeter.gasHeld evm.gas ≤ bound) :
     ∃ stopped, runFrame (step fork) (step_decreases fork) bound runChild evm within =
-      .ok stopped ∧ Answer profile msg gas st ss stopped :=
+      .ok stopped ∧ Answer profile msg gas st ss stopped (cost := cost) :=
   (verifier_spec hf fit layout subr hg).runFrame hp within
 
 theorem verifier_runsOk (hf : .dencun ≤ fork) (fit : InputFits (plan profile) msg.data.size)
@@ -265,7 +269,7 @@ theorem verifier_runsOk (hf : .dencun ≤ fork) (fit : InputFits (plan profile) 
     (hg : verifierGas (plan profile) (messageSize (plan profile) msg.data.size) cost ≤ gas)
     (hp : At code msg 0 [] .empty gas st ss rd evm) (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (verifier_spec hf fit layout subr hg).runsOk (fun _ ⟨_, _, h⟩ => h.2.1) hp within
+  (verifier_spec hf fit layout subr hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
 def lean160Gas (size : Nat) :=
   verifierGas (plan .lean160) (messageSize (plan .lean160) size)
@@ -282,7 +286,7 @@ theorem lean160_verify_runFrame (hf : .dencun ≤ fork) (fit : msg.data.size < 2
     (hp : At lean160Code msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     ∃ stopped, runFrame (step fork) (step_decreases fork) bound runChild evm within =
-      .ok stopped ∧ ∃ g, g ≤ gas ∧ Halted false
+      .ok stopped ∧ ∃ g, g ≤ gas ∧ gas - g ≤ lean160Gas msg.data.size ∧ Halted false
         (wordBytes (if verifyData .lean160 msg.data.toList then 1 else 0)) g st ss stopped :=
   (lean160_verify_spec hf fit hg).runFrame hp within
 
@@ -291,6 +295,6 @@ theorem lean160_verify_runsOk (hf : .dencun ≤ fork) (fit : msg.data.size < 2^2
     (hp : At lean160Code msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (lean160_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, h⟩ => h.2.1) hp within
+  (lean160_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
 end EvmShakeSlhDsa.SlhDsa.Proofs

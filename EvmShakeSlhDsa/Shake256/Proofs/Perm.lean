@@ -30,7 +30,7 @@ def rcTableList : List UInt8 :=
 def rcTableBytes : ByteArray :=
   rcTableList.toByteArray
 
-/-- The exact 46-byte tail of one round (from `o + 1106` to `o + 1155`):
+/-- The exact 52-byte tail of one round (from `o + 1106` to `o + 1158`):
     `iota + copy` (38 bytes) + `loop step` (12 bytes) + `exit` (2 bytes) = 52 bytes. -/
 def iotaCopyCode (o : Nat) : Code :=
   Asm.push 8 ++ Asm.dup 2 ++ raw (0x61 :: be 2 (o + 1158)) ++ raw [0x01] ++

@@ -104,7 +104,7 @@ private theorem shakeSub_cast {c : ByteArray} {o₁ o₂ : Nat}
   subst ho
   rwa [shakeSubCost_eq_shakeFee] at h
 
-/-! ### Unconditional End-to-End Theorems for All Six Concrete FIPS 205 Verifier Bytecodes -/
+/-! ### End-to-End Theorems for All Six Concrete FIPS 205 Verifier Bytecodes (Dencun+, Bounded Calldata, Funded Gas) -/
 
 theorem fips128s_verify_spec (hf : .dencun ≤ fork) (fit : InputFits (plan profile128s) msg.data.size)
     (hg : fips128sGas msg.data.size ≤ gas) :
@@ -126,7 +126,7 @@ theorem fips128s_verify_runsOk (hf : .dencun ≤ fork) (fit : InputFits (plan pr
     (hp : At fips128sCode msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (fips128s_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, h⟩ => h.2.1) hp within
+  (fips128s_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
 theorem fips128f_verify_spec (hf : .dencun ≤ fork) (fit : InputFits (plan profile128f) msg.data.size)
     (hg : fips128fGas msg.data.size ≤ gas) :
@@ -148,7 +148,7 @@ theorem fips128f_verify_runsOk (hf : .dencun ≤ fork) (fit : InputFits (plan pr
     (hp : At fips128fCode msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (fips128f_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, h⟩ => h.2.1) hp within
+  (fips128f_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
 theorem fips192s_verify_spec (hf : .dencun ≤ fork) (fit : InputFits (plan profile192s) msg.data.size)
     (hg : fips192sGas msg.data.size ≤ gas) :
@@ -170,7 +170,7 @@ theorem fips192s_verify_runsOk (hf : .dencun ≤ fork) (fit : InputFits (plan pr
     (hp : At fips192sCode msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (fips192s_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, h⟩ => h.2.1) hp within
+  (fips192s_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
 theorem fips192f_verify_spec (hf : .dencun ≤ fork) (fit : InputFits (plan profile192f) msg.data.size)
     (hg : fips192fGas msg.data.size ≤ gas) :
@@ -192,7 +192,7 @@ theorem fips192f_verify_runsOk (hf : .dencun ≤ fork) (fit : InputFits (plan pr
     (hp : At fips192fCode msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (fips192f_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, h⟩ => h.2.1) hp within
+  (fips192f_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
 theorem fips256s_verify_spec (hf : .dencun ≤ fork) (fit : InputFits (plan profile256s) msg.data.size)
     (hg : fips256sGas msg.data.size ≤ gas) :
@@ -214,7 +214,7 @@ theorem fips256s_verify_runsOk (hf : .dencun ≤ fork) (fit : InputFits (plan pr
     (hp : At fips256sCode msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (fips256s_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, h⟩ => h.2.1) hp within
+  (fips256s_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
 theorem fips256f_verify_spec (hf : .dencun ≤ fork) (fit : InputFits (plan profile256f) msg.data.size)
     (hg : fips256fGas msg.data.size ≤ gas) :
@@ -236,7 +236,7 @@ theorem fips256f_verify_runsOk (hf : .dencun ≤ fork) (fit : InputFits (plan pr
     (hp : At fips256fCode msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (fips256f_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, h⟩ => h.2.1) hp within
+  (fips256f_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
 /-- Uniform dispatcher returning the verified concrete runtime bytecode for every supported profile. -/
 def verifiedBytecode : Profile → ByteArray
@@ -250,7 +250,7 @@ def verifiedBytecode : Profile → ByteArray
     | 32, 8  => fips256sCode
     | _,  _  => fips256fCode
 
-/-- Unified unconditional end-to-end verification theorem covering all seven profiles
+/-- Unified end-to-end verification theorem covering all seven concrete verifier bytecodes (zero layout or subroutine hypotheses)
     (`leanSPHINCS-160-v1` and all six NIST FIPS 205 `SLH-DSA-SHAKE` parameter sets). -/
 theorem all_profiles_verify_spec (v : Profile) (hf : .dencun ≤ fork)
     (fit : InputFits (plan v) msg.data.size)
@@ -285,6 +285,6 @@ theorem all_profiles_verify_runsOk (v : Profile) (hf : .dencun ≤ fork)
     (hp : At (verifiedBytecode v) msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (all_profiles_verify_spec v hf fit hg).runsOk (fun _ ⟨_, _, h⟩ => h.2.1) hp within
+  (all_profiles_verify_spec v hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
 end EvmShakeSlhDsa.SlhDsa.Proofs

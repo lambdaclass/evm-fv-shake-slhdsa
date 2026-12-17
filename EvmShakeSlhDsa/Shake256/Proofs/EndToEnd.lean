@@ -5,8 +5,7 @@ import EvmShakeSlhDsa.Shake256.Proofs.Xof
 # End-to-End Formal Verification of the Complete 4,562-Byte EVM `SHAKE256` Contract
 
 Combines `Perm.lean` (`perm_spec`, 24-round Keccak-f[1600], 52,285 gas) with
-`Rev64.lean`, `Absorb.lean`, `Squeeze.lean`, and `Xof.lean` to prove unconditional
-end-to-end correctness of the concrete 4,562-byte EVM runtime bytecode `xofBytecode`
+`Rev64.lean`, `Absorb.lean`, `Squeeze.lean`, and `Xof.lean` to prove end-to-end correctness (with zero layout or subroutine hypotheses) of the concrete 4,562-byte EVM runtime bytecode `xofBytecode`
 against `EthLib.Cryptography.Hash.Keccak.shake256` over `EthLib.Execution.Evm.runFrame`
 on any Dencun+ EVM fork.
 -/
@@ -153,7 +152,7 @@ theorem xofBytecode_permAt {fork : Fork} (hf : .dencun ≤ fork)
   intro e ⟨m', ⟨hsz, hS, hfr⟩, hat⟩
   exact ⟨m', hat, hsz, hS, hfr⟩
 
-/-- Unconditional end-to-end `Spec` theorem for the concrete 4,562-byte EVM `SHAKE256` contract:
+/-- End-to-end `Spec` theorem for the concrete 4,562-byte EVM `SHAKE256` contract (zero layout hypotheses):
     for every Dencun+ fork, every calldata `outLen (32B BE) || msg`, and sufficient gas,
     the contract halts cleanly returning `EthLib.Cryptography.Hash.Keccak.shake256 msg outLen`
     and consumes exact gas `xofCost (msg.data.size - 32) (requested msg.data)`. -/
