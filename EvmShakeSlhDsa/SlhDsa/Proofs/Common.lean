@@ -183,7 +183,7 @@ def badLength (p : Plan) (n : Nat) : Prop :=
 
 theorem requiredBytes_lt (v : Profile) : requiredBytes (plan v) < 2 ^ 256 := by
   cases v with
-  | lean160 => decide
+  | leanSphincs => decide
   | fips p hv =>
     simp only [Params.valid, standard, List.mem_cons, List.not_mem_nil, or_false] at hv
     rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [plan] <;> decide +kernel
@@ -394,7 +394,7 @@ theorem holds_take {a : Nat} {xs : Bytes} (h : Holds mem a xs.toByteArray) (n : 
 
 theorem holds_keccak {a : Nat} {xs : Bytes}
     (h : Holds mem a (wordBytes (keccak xs.toByteArray))) (n : Nat) :
-    Holds mem a (hashBytes (plan .lean160) xs n).toByteArray := by
+    Holds mem a (hashBytes (plan .leanSphincs) xs n).toByteArray := by
   let digest : Vector UInt8 32 := EthLib.Cryptography.Hash.Keccak.keccak256 xs.toByteArray
   change Holds mem a ⟨(U256.fromBeBytes digest).toBeBytes.toArray⟩ at h
   rw [U256.toBeBytes_fromBeBytes] at h
@@ -460,7 +460,7 @@ theorem thBody_keccak_spec {xs : Bytes} {len : Nat} {ret : U256}
     Hoare fork (At code msg pc (w256 len :: ret :: rest) mem gas st ss rd)
       (fun e => ∃ b, At code msg ret.toNat rest b
         (gas - (24 + keccak256Cost (w256 xs.length))) st ss rd e ∧
-        b.size = mem.size ∧ Holds b 0x920 (hashBytes (plan .lean160) xs 20).toByteArray ∧
+        b.size = mem.size ∧ Holds b 0x920 (hashBytes (plan .leanSphincs) xs 20).toByteArray ∧
         Frame 1920 mem b 0x920 32) := by
   obtain ⟨a, p, k, w, ⟨j, j'⟩⟩ := h
   have space : 0x920 + 32 ≤ mem.size := by have := data.1; omega
@@ -810,7 +810,7 @@ def PlanBounds (p : Plan) : Prop :=
 
 theorem plan_bounds (v : Profile) : PlanBounds (plan v) := by
   cases v with
-  | lean160 => unfold PlanBounds; decide +kernel
+  | leanSphincs => unfold PlanBounds; decide +kernel
   | fips p hv =>
     simp only [Params.valid, standard, List.mem_cons, List.not_mem_nil, or_false] at hv
     rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;>

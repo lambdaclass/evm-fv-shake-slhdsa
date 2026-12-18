@@ -603,9 +603,9 @@ theorem fors_spec {dst : U256} {label : Nat} (hf : .dencun ≤ fork)
            pass _ _ (by decide) (by rw [size_wordBytes]) (.inl (by rw [size_wordBytes])) r.2.2⟩
 
 set_option maxHeartbeats 5200000 in
-theorem lean160_fors_layout :
-    ForsAt lean160Code 252 (plan .lean160) 1496 520 394 697 518 := by
-  unfold lean160Code
+theorem leanSphincs_fors_layout :
+    ForsAt leanSphincsCode 252 (plan .leanSphincs) 1496 520 394 697 518 := by
+  unfold leanSphincsCode
   simp only [ForsAt, ClimbAt, OrderAt, SiblingAt, MoveAt, JoinAt, ClimbTestAt,
       ZeroAt, TreeAt, IndexAt, indexSize, maskWidth, CallAt, GoAt, TakeAt, IncAt,
       ReadAt, WriteAt, SaveLoopAt, SaveAt, BelowAt, CompressAt, WideMoveAt, AddressAt,

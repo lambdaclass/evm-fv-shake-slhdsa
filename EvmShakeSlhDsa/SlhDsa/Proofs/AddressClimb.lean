@@ -200,7 +200,7 @@ theorem go_spec {dst : Nat} (h : GoAt code pc dst) (hr : rest.length < STACK_LIM
   exact Triple.of_imp fun _ x => x
 
 def HashBody (c : ByteArray) (p : Plan) (o entry : Nat) : Prop :=
-  (p = plan .lean160 ∧ KeccakBodyAt c o) ∨
+  (p = plan .leanSphincs ∧ KeccakBodyAt c o) ∨
     (p.plusC = false ∧ ShakeBodyAt c o entry p ∧ entry < 2^256 ∧ o+22 < 2^256)
 
 def HashCall (c : ByteArray) (o n body ret : Nat) : Prop :=
@@ -634,13 +634,13 @@ theorem climb_spec {dst : U256}
     exact ⟨b, g, he, upper, lower, sz, state.2.2.1, state.2.2.2, keep⟩
 
 set_option maxHeartbeats 4500000 in
-theorem lean160_climb_layout :
-    ClimbAt lean160Code 520 (plan .lean160) 3 1496 697 ∧
-    ClimbAt lean160Code 1312 (plan .lean160) 2 1496 1481 ∧
-    HashBody lean160Code (plan .lean160) 1496 0 := by
-  refine ⟨?_, ?_, Or.inl ⟨rfl, lean160_blocks.2.2.2.2.2.2.1⟩⟩
+theorem leanSphincs_climb_layout :
+    ClimbAt leanSphincsCode 520 (plan .leanSphincs) 3 1496 697 ∧
+    ClimbAt leanSphincsCode 1312 (plan .leanSphincs) 2 1496 1481 ∧
+    HashBody leanSphincsCode (plan .leanSphincs) 1496 0 := by
+  refine ⟨?_, ?_, Or.inl ⟨rfl, leanSphincs_blocks.2.2.2.2.2.2.1⟩⟩
   all_goals
-    unfold lean160Code
+    unfold leanSphincsCode
     simp only [ClimbAt, OrderAt, SiblingAt, MoveAt, GoAt, TakeAt, IncAt, ReadAt, WriteAt,
       JoinAt, AddressAt, TagAt, KeyAt, ShiftAt, OperandAt, CdAt, HashCall, ClimbTestAt,
       JumpIfAt, plan, tagSize, keySize, opSize, addrSize, Plan.aw, Nat.reduceEqDiff,

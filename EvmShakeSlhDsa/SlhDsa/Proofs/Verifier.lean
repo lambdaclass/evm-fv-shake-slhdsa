@@ -149,7 +149,7 @@ theorem wrong_length_runsOk {v : Profile} {dst bound : Nat}
   (wrong_length_spec hf h r hd fit bad hg).runsOk (fun _ q => q.2.1) hp within
 
 /-- The 1,509-byte Keccak program, packed most significant word first. -/
-def lean160Number : Nat := NatCode.ofWords
+def leanSphincsNumber : Nat := NatCode.ofWords
   [0x000000000000000000000000000000000000000000000000000000611ac43614,
    0x156100f457601460286124003760285f612414375f61243c53601261243d5360,
    0x6c61243e53606561243f53606161244053606e61244153605361244253605061,
@@ -199,7 +199,7 @@ def lean160Number : Nat := NatCode.ofWords
    0x0000176108a05160201b1761088051176119e05260145f6119d6376105c96028,
    0x6105d8565b610940516108a0511061052657565b602a016119d6206109205256]
 
-def lean160Code : ByteArray := NatCode.ofNat lean160Number 1509
+def leanSphincsCode : ByteArray := NatCode.ofNat leanSphincsNumber 1509
 
 theorem byte_at_nat {x n i : Nat} {b : UInt8} (hi : i < n) (hb : NatCode.natByte x n i = b) :
     ByteAt (NatCode.ofNat x n) i b :=
@@ -212,15 +212,15 @@ theorem push_at_nat {x n i v : Nat} {k : Fin 33} (hi : i + k.val < n)
   ⟨byte_at_nat (by omega) hb, by rw [NatCode.pushData_ofNat _ _ _ _ hi, hv]⟩
 
 set_option maxHeartbeats 1600000 in
-theorem lean160_blocks :
-    CheckAt lean160Code (plan .lean160) 244 ∧ RejectAt lean160Code 244 ∧
-    SumAt lean160Code 1025 244 ∧ FinishAt lean160Code 223 20 ∧
-    SumLoopAt lean160Code 964 40 ∧ DigitAt lean160Code 1044 ∧ KeccakBodyAt lean160Code 1496 ∧
-    TakeAt lean160Code 364 0x1a00 20 ∧ TakeAt lean160Code 1077 0x920 20 ∧
-    CdAt lean160Code 10 0x2400 40 20 ∧ CdAt lean160Code 18 0x2414 0 40 ∧
-    SaveAt lean160Code 403 0x1400 20 ∧ SaveAt lean160Code 1195 0xb00 20 ∧
-    InitAt lean160Code 945 20 := by
-  unfold lean160Code
+theorem leanSphincs_blocks :
+    CheckAt leanSphincsCode (plan .leanSphincs) 244 ∧ RejectAt leanSphincsCode 244 ∧
+    SumAt leanSphincsCode 1025 244 ∧ FinishAt leanSphincsCode 223 20 ∧
+    SumLoopAt leanSphincsCode 964 40 ∧ DigitAt leanSphincsCode 1044 ∧ KeccakBodyAt leanSphincsCode 1496 ∧
+    TakeAt leanSphincsCode 364 0x1a00 20 ∧ TakeAt leanSphincsCode 1077 0x920 20 ∧
+    CdAt leanSphincsCode 10 0x2400 40 20 ∧ CdAt leanSphincsCode 18 0x2414 0 40 ∧
+    SaveAt leanSphincsCode 403 0x1400 20 ∧ SaveAt leanSphincsCode 1195 0xb00 20 ∧
+    InitAt leanSphincsCode 945 20 := by
+  unfold leanSphincsCode
   simp only [CheckAt, plan, RejectAt, JumpIfAt, RetAt, SumAt, ReadAt, FinishAt, ShrAt,
     shrSize, SumLoopAt, IncAt, BelowAt, DigitAt, WriteAt, KeccakBodyAt, HashEntryAt,
     TakeAt, CdAt, InitAt, SaveAt, Nat.reduceEqDiff, ↓reduceIte]
@@ -230,55 +230,55 @@ theorem lean160_blocks :
     | exact push_at_nat (by decide) (by decide +kernel) (by decide +kernel)
     | exact NatCode.valid_of_walk (by decide +kernel) (by decide +kernel)
 
-theorem lean160_wrong_length_spec (hf : .dencun ≤ fork) (fit : msg.data.size < 2 ^ 256)
+theorem leanSphincs_wrong_length_spec (hf : .dencun ≤ fork) (fit : msg.data.size < 2 ^ 256)
     (bad : msg.data.size ≠ 6852) (hg : 40 ≤ gas) :
-    Spec fork (At lean160Code msg 0 [] .empty gas st ss rd)
+    Spec fork (At leanSphincsCode msg 0 [] .empty gas st ss rd)
       (Halted false (wordBytes 0) (gas - 40) st ss) :=
-  wrong_length_spec hf lean160_blocks.1 lean160_blocks.2.1 (by decide) fit bad hg
+  wrong_length_spec hf leanSphincs_blocks.1 leanSphincs_blocks.2.1 (by decide) fit bad hg
 
-theorem lean160_size : lean160Code.size = 1509 := NatCode.size_ofNat _ _
+theorem leanSphincs_size : leanSphincsCode.size = 1509 := NatCode.size_ofNat _ _
 
-theorem lean160_destinations :
-    NatCode.jumpDests lean160Number 1509 =
+theorem leanSphincs_destinations :
+    NatCode.jumpDests leanSphincsNumber 1509 =
       [215, 223, 244, 252, 264, 394, 402, 518, 520, 526, 572, 603, 697, 712, 713, 737,
        745, 761, 808, 846, 848, 944, 964, 1043, 1098, 1178, 1194, 1310, 1312, 1318,
        1364, 1395, 1481, 1496] := by
   decide +kernel
 
-theorem lean160_wrong_length_runFrame {bound : Nat} {runChild : MessageRunner fork Nat bound}
+theorem leanSphincs_wrong_length_runFrame {bound : Nat} {runChild : MessageRunner fork Nat bound}
     {evm : Evm fork Nat} (hf : .dencun ≤ fork) (fit : msg.data.size < 2 ^ 256)
     (bad : msg.data.size ≠ 6852) (hg : 40 ≤ gas)
-    (hp : At lean160Code msg 0 [] .empty gas st ss rd evm)
+    (hp : At leanSphincsCode msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     ∃ stopped, runFrame (step fork) (step_decreases fork) bound runChild evm within =
       .ok stopped ∧ Halted false (wordBytes 0) (gas-40) st ss stopped :=
-  (lean160_wrong_length_spec hf fit bad hg).runFrame hp within
+  (leanSphincs_wrong_length_spec hf fit bad hg).runFrame hp within
 
-theorem lean160_wrong_length_runsOk {bound : Nat} {runChild : MessageRunner fork Nat bound}
+theorem leanSphincs_wrong_length_runsOk {bound : Nat} {runChild : MessageRunner fork Nat bound}
     {evm : Evm fork Nat} (hf : .dencun ≤ fork) (fit : msg.data.size < 2 ^ 256)
     (bad : msg.data.size ≠ 6852) (hg : 40 ≤ gas)
-    (hp : At lean160Code msg 0 [] .empty gas st ss rd evm)
+    (hp : At leanSphincsCode msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (lean160_wrong_length_spec hf fit bad hg).runsOk (fun _ q => q.2.1) hp within
+  (leanSphincs_wrong_length_spec hf fit bad hg).runsOk (fun _ q => q.2.1) hp within
 
-theorem lean160_prepare_reject {seed message sig : Bytes} {u : Pos}
+theorem leanSphincs_prepare_reject {seed message sig : Bytes} {u : Pos}
     (hf : .dencun ≤ fork)
-    (source : Holds mem 0x920 (encoded (plan .lean160) seed u message sig).toByteArray)
-    (bad : digitSum (encoded (plan .lean160) seed u message sig) 40 ≠ 375)
+    (source : Holds mem 0x920 (encoded (plan .leanSphincs) seed u message sig).toByteArray)
+    (bad : digitSum (encoded (plan .leanSphincs) seed u message sig) 40 ≠ 375)
     (space : 0xb00 ≤ mem.size) (ha : mem.size % 32 = 0)
     (hr : rest.length + 3 ≤ STACK_LIMIT) (hg : 4592 ≤ gas) :
-    wots (plan .lean160) seed u message sig = none ∧
-    Spec fork (At lean160Code msg 945 rest mem gas st ss rd)
+    wots (plan .leanSphincs) seed u message sig = none ∧
+    Spec fork (At leanSphincsCode msg 945 rest mem gas st ss rd)
       (Halted false (wordBytes 0) (gas-4592) st ss) := by
-  obtain ⟨-, r, c, -, loop, -, -, -, -, -, -, -, -, init⟩ := lean160_blocks
+  obtain ⟨-, r, c, -, loop, -, -, -, -, -, -, -, -, init⟩ := leanSphincs_blocks
   exact prepare_reject_spec hf (by decide : 945 + 19 < 2^256) (by decide : 244 < 2^256)
     init loop c r source bad space ha hr hg
 
-theorem lean160_climb_blocks :
-    JoinAt lean160Code 603 ∧ JoinAt lean160Code 1395 ∧
-    ClimbTestAt lean160Code 697 526 ∧ ClimbTestAt lean160Code 1481 1318 := by
-  unfold lean160Code
+theorem leanSphincs_climb_blocks :
+    JoinAt leanSphincsCode 603 ∧ JoinAt leanSphincsCode 1395 ∧
+    ClimbTestAt leanSphincsCode 697 526 ∧ ClimbTestAt leanSphincsCode 1481 1318 := by
+  unfold leanSphincsCode
   simp only [JoinAt, ClimbTestAt, JumpIfAt, ReadAt, IncAt, WriteAt]
   repeat' first
     | with_reducible apply And.intro

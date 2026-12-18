@@ -1,17 +1,17 @@
 # evm-fv-shake-slhdsa
 
 `evm-fv-shake-slhdsa` provides eight concrete EVM runtime bytecodes: standalone `SHAKE256`,
-`leanSPHINCS-160-v1`, and all six NIST FIPS 205 `SLH-DSA-SHAKE` parameter sets.
+leanSPHINCS, and all six NIST FIPS 205 `SLH-DSA-SHAKE` parameter sets.
 Lean 4.36.0 proves their behavior directly against `EthLib.Execution.Evm.runFrame` on Dencun and later modeled forks, with no Solidity/Yul compiler in the trusted computing base.
 
-**Status: draft / research artifact.** Verifying a 40-byte message with `leanSPHINCS-160-v1`
+Verifying a 40-byte message with leanSPHINCS
 costs 282,073 measured frame gas. Standalone `SHAKE256` costs 54,982 gas for empty input and
 output. These workloads fit Ethereum mainnet gas budgets; arbitrary SHAKE lengths need separate budgeting.
 
 **The six FIPS 205 verifiers do not fit a mainnet transaction:** positive fixtures consume
 117.9M–532.1M frame gas, exceeding the 16,777,216-gas transaction cap in [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825).
 They target high-gas EVM environments, including L2s/devnets without that cap.
-This implementation needs native `SHAKE256`/`KECCAK-F` support for mainnet FIPS 205; `leanSPHINCS-160-v1` is an alternative scheme, not a FIPS 205 parameter set.
+This implementation needs native `SHAKE256`/`KECCAK-F` support for mainnet FIPS 205; leanSPHINCS is an alternative scheme, not a FIPS 205 parameter set.
 
 ## Proof guarantees
 
@@ -22,7 +22,7 @@ All 28 exported top-level theorems use only Lean's standard axioms:
 | Exported theorem family | Count | Contract |
 | --- | ---: | --- |
 | `xofBytecode_{spec,runFrame,runsOk,short_reverts}` | 4 | Exact SHAKE output and gas; clean short-input revert |
-| `lean160_verify_{spec,runFrame,runsOk}` | 3 | Concrete `lean160Code` implements `verifyData .lean160` |
+| `leanSphincs_verify_{spec,runFrame,runsOk}` | 3 | Concrete `leanSphincsCode` implements `verifyData .leanSphincs` |
 | `fips{128s,128f,192s,192f,256s,256f}_verify_{spec,runFrame,runsOk}` | 18 | Each concrete FIPS runtime implements its profile |
 | `all_profiles_verify_{spec,runFrame,runsOk}` | 3 | Uniform guarantee over `verifiedBytecode v` |
 
@@ -71,7 +71,9 @@ Theorems in `EvmShakeSlhDsa.Shake256.Proofs`:
   `calldata.size < 32` and `gas ≥ 26`, it cleanly reverts (`Halted true .empty`)
   in exactly **26 gas**, with empty return data and unchanged state/substate.
 
-### SLH-DSA / leanSPHINCS-160-v1
+### SLH-DSA / leanSPHINCS
+
+The wire-level domain-separation context prefix in `EthLib.Cryptography.SlhDsa.Plan.frame` is the fixed constant `"leanSPHINCS:160-v1"`, matching `ethereum/lean-sphincs` (`evm/sphincs.py`). The runtime bytecode `leanSphincsCode` is 1,509 bytes (SHA-256 `bd8c37dce4e86f26011e964b4cfb562423d0afc8ba01ef987e758d81e8f5b5b0`).
 
 Theorems in `EvmShakeSlhDsa.SlhDsa.Proofs`:
 
@@ -80,16 +82,16 @@ Theorems in `EvmShakeSlhDsa.SlhDsa.Proofs`:
   on `pk ++ sig ++ msg` equals `EthLib.Cryptography.SlhDsa.verify v pk msg sig`.
 
 - **Wrong lengths — `wrong_length_verify_spec` (`Verifier.lean`).** For calldata
-  smaller than `2^256` bytes, `lean160` rejects any length other than 6,852; FIPS 205
+  smaller than `2^256` bytes, leanSPHINCS rejects any length other than 6,852; FIPS 205
   rejects lengths below `2*n + sigBytes`. Given sufficient gas, rejection returns
-  the 32-byte zero word without reverting in exactly **40 gas** (`lean160`) or
+  the 32-byte zero word without reverting in exactly **40 gas** (leanSPHINCS) or
   **37 gas** (FIPS 205).
 
-- **Concrete lean160 — `lean160_verify_{spec,runFrame,runsOk}` (`EndToEnd.lean`).**
-  The 1,509-byte `lean160Code` handles any calldata size `< 2^256`
-  with `gas ≥ lean160Gas msg.data.size` (585,289 for 6,852 bytes). It terminates
+- **Concrete leanSPHINCS — `leanSphincs_verify_{spec,runFrame,runsOk}` (`EndToEnd.lean`).**
+  The 1,509-byte `leanSphincsCode` handles any calldata size `< 2^256`
+  with `gas ≥ leanSphincsGas msg.data.size` (585,289 for 6,852 bytes). It terminates
   without error, preserves state/substate, and returns the 32-byte word `1` iff
-  `verifyData .lean160 msg.data.toList = true`, else `0`, spending at most that budget.
+  `verifyData .leanSphincs msg.data.toList = true`, else `0`, spending at most that budget.
 
 - **Six concrete FIPS runtimes — `fips{128s,128f,192s,192f,256s,256f}_verify_{spec,runFrame,runsOk}`
   (`FipsEndToEnd.lean`).** Each of `fips128sCode` through `fips256fCode` has the same
@@ -108,13 +110,13 @@ Theorems in `EvmShakeSlhDsa.SlhDsa.Proofs`:
 
 Measured gas below is **execution-frame gas**, using Geth `evm` 1.16.4 and the runtime bytes
 identified by the SHA-256 digests below. Verifier rows use positive fixtures with 40-byte
-messages for `lean160`, 33-byte messages for the measured FIPS 205 fixtures, and 32-byte messages for the tabulated FIPS 205 Lean budgets.
+messages for leanSPHINCS, 33-byte messages for the measured FIPS 205 fixtures, and 32-byte messages for the tabulated FIPS 205 Lean budgets.
 The Lean column gives sufficient worst-case budgets, not measured typical costs.
 
 | Concrete constant | Algorithm | Runtime bytes | Measured frame gas | Proved sufficient gas |
 | --- | --- | ---: | ---: | ---: |
 | `xofBytecode` | SHAKE256, 0B → 0B | 4,562 | 54,982 | Exact `xofCost` |
-| `lean160Code` | leanSPHINCS-160-v1 | 1,509 | 282,073 | 585,289 |
+| `leanSphincsCode` | leanSPHINCS | 1,509 | 282,073 | 585,289 |
 | `fips128sCode` | SLH-DSA-SHAKE-128s | 5,804 | 117,928,627 | 234,822,842 |
 | `fips128fCode` | SLH-DSA-SHAKE-128f | 5,805 | 348,400,132 | 718,179,355 |
 | `fips192sCode` | SLH-DSA-SHAKE-192s | 5,806 | 175,391,797 | 336,744,291 |
@@ -135,7 +137,7 @@ The digests cover decoded runtime bytes, not hexadecimal text. All eight match `
 | Constant | SHA-256 |
 | --- | --- |
 | `xofBytecode` | `b11ce58384c024a7fc6370062db05a700f23f9055c73d1012729d321cc8817b3` |
-| `lean160Code` | `bd8c37dce4e86f26011e964b4cfb562423d0afc8ba01ef987e758d81e8f5b5b0` |
+| `leanSphincsCode` | `bd8c37dce4e86f26011e964b4cfb562423d0afc8ba01ef987e758d81e8f5b5b0` |
 | `fips128sCode` | `d72650fa0a421f3625ef80a125b963f428cd894840ac4e7c6b9f123841de5204` |
 | `fips128fCode` | `4e7cc7ba14aa8185b4b79f60fc9dd92c0dc907ac0b19f689fa09c89f39102c45` |
 | `fips192sCode` | `fb2bb1c5a4a42992765eb84037cfd9cdfedac7e5211da13a98fc86e2bb74d64f` |
@@ -154,15 +156,15 @@ Reference implementations include the EVM work in [ethereum/lean-sphincs](https:
 | FIPS 205 execution cost | 117.9M–532.1M measured frame gas | Depends on implementation; software SHAKE remains costly | Far lower gas by executing permutations natively; no proposed tariff benchmarked here |
 | Deployment | Deploy runtime bytes on compatible EVMs; FIPS needs sufficient gas limits | Ordinary contract deployment | Requires protocol adoption and a hard fork on Ethereum |
 
-Source-language implementations win on authoring convenience and ecosystem integration.
+Source-language implementations offer easier authoring and broader contract tooling.
 Native execution addresses the dominant FIPS permutation cost; this repository supplies a concrete verified baseline.
 
-## How it works
+## Implementation
 
 `Asm.link` performs two-pass assembly with `PUSH2` label relocation.
 SHAKE represents each 64-bit lane in an EVM word, implements the permutation, and absorbs/squeezes at a 136-byte rate.
 The parametric verifier reconstructs FORS and hypertree roots and compares the result with the public key.
-`lean160` uses the existing EVM Keccak-256 opcode; the FIPS profiles include the software SHAKE implementation.
+leanSPHINCS uses the existing EVM Keccak-256 opcode; the FIPS profiles include the software SHAKE implementation.
 
 ## Call contract
 
@@ -174,20 +176,20 @@ Calldata shorter than 32 bytes reverts with empty output in exactly 26 gas,
 provided that gas is available; this is `xofBytecode_short_reverts`.
 
 **Verifiers:** calldata is packed `pk || sig || msg`, with no selector or dynamic-field offsets.
-For `lean160`, the total must be exactly 6,852 bytes: 40-byte key, 6,772-byte signature, 40-byte message.
+For leanSPHINCS, the total must be exactly 6,852 bytes: 40-byte key, 6,772-byte signature, 40-byte message.
 For FIPS 205, calldata must contain at least `2*n + sigBytes` bytes; the remainder is the message.
 FIPS verification uses empty-context pure SLH-DSA framing, internally adding `0x00 || 0x00 || msg`.
-Wrong lengths return the 32-byte zero word in 40 gas for `lean160`, or 37 gas for FIPS.
+Wrong lengths return the 32-byte zero word in 40 gas for leanSPHINCS, or 37 gas for FIPS.
 
 Callers accepting separate dynamic `(pk, sig, msg)` fields must validate canonical key and
-signature lengths before packing, plus the 40-byte message requirement for `lean160`.
+signature lengths before packing, plus the 40-byte message requirement for leanSPHINCS.
 `verifyData_encode` requires those key/signature lengths; concatenation alone cannot preserve field boundaries.
 
 ## Reproduce
 
 Run commands from the repository root with Lean `v4.36.0`, Foundry, Python 3, and Geth `evm` 1.16.4.
 `lakefile.lean` resolves `EthLib` through sibling path `../EthLib`, including its package directory.
-Use the companion draft PR [`ethereum/EthLib#6646`](https://github.com/ethereum/EthLib/pull/6646); an arbitrary upstream checkout is insufficient.
+Use the EthLib implementation in [`ethereum/EthLib#6646`](https://github.com/ethereum/EthLib/pull/6646); an arbitrary upstream checkout is insufficient.
 The required modules include `EthLib.Cryptography.SlhDsa` and `EthLib.Cryptography.Proofs.Hash.Keccak.Squeeze`.
 
 ```sh
@@ -215,7 +217,7 @@ open EvmShakeSlhDsa.SlhDsa.Proofs
       unless actual == expected do
         throw (IO.userError "bytecode mismatch")
   check Shake256.xof xofBytecode
-  for v in ([.lean160, profile128s, profile128f, profile192s, profile192f, profile256s, profile256f] : List EthLib.Cryptography.SlhDsa.Profile) do
+  for v in ([.leanSphincs, profile128s, profile128f, profile192s, profile192f, profile256s, profile256f] : List EthLib.Cryptography.SlhDsa.Profile) do
     check (SlhDsa.verifier v) (verifiedBytecode v)
   IO.println "8 bytecodes match"
 #print axioms xofBytecode_runFrame
@@ -271,8 +273,8 @@ A recorded differential campaign using [pae-labs/Diffo](https://github.com/pae-l
 | --- | ---: |
 | `shake256_evm` | 207 |
 | `slhdsa_fips205` | 37 |
-| `lean_sphincs_160` | 61 |
-| `lean_sphincs_160_evm` | 41 |
+| `lean_sphincs` | 61 |
+| `lean_sphincs_evm` | 41 |
 | `slhdsa_fips205_evm` | 13 |
 
 Oracles were OpenSSL 3.5.7, `hashlib.shake_256`, and the `ethereum/lean-sphincs` Python implementation.
@@ -291,7 +293,7 @@ The Diffo campaign configuration is not bundled here; reproducing that campaign 
 - Transaction admission, call-depth limits, gas forwarding, and incoming value transfer happen outside `runFrame`.
 - Raising a local test gas limit does not bypass mainnet EIP-7825. These proofs establish implementation correctness relative to specifications, not production readiness or cryptographic security of the schemes.
 
-## Where things are
+## Repository layout
 
 | Path | Role |
 | --- | --- |

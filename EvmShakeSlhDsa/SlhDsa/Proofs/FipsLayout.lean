@@ -263,7 +263,7 @@ def fipsFront (v : Profile) : ByteArray :=
        0x6108405160801b176c02000000000000000000000000176108a05160201b1761,
        0x088051176119e05260205f6119c0376104e360406104f2565b610940516108a0,
        0x511061044057565b60400161050890602090610920906119c061050a565b565b]) 1291
-  | _, _ => lean160Code
+  | _, _ => leanSphincsCode
 
 def fipsLayout (v : Profile) : Layout :=
   match (plan v).n, (plan v).hs.length with

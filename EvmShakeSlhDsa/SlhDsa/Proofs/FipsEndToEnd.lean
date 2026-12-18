@@ -240,7 +240,7 @@ theorem fips256f_verify_runsOk (hf : .dencun ≤ fork) (fit : InputFits (plan pr
 
 /-- Uniform dispatcher returning the verified concrete runtime bytecode for every supported profile. -/
 def verifiedBytecode : Profile → ByteArray
-  | .lean160 => lean160Code
+  | .leanSphincs => leanSphincsCode
   | .fips p _ =>
     match p.n, p.d with
     | 16, 7  => fips128sCode
@@ -251,14 +251,14 @@ def verifiedBytecode : Profile → ByteArray
     | _,  _  => fips256fCode
 
 /-- Unified end-to-end verification theorem covering all seven concrete verifier bytecodes (zero layout or subroutine hypotheses)
-    (`leanSPHINCS-160-v1` and all six NIST FIPS 205 `SLH-DSA-SHAKE` parameter sets). -/
+    (`leanSPHINCS` and all six NIST FIPS 205 `SLH-DSA-SHAKE` parameter sets). -/
 theorem all_profiles_verify_spec (v : Profile) (hf : .dencun ≤ fork)
     (fit : InputFits (plan v) msg.data.size)
     (hg : verifierGas (plan v) (messageSize (plan v) msg.data.size) ≤ gas) :
     Spec fork (At (verifiedBytecode v) msg 0 [] .empty gas st ss rd) (Answer v msg gas st ss) := by
   cases v with
-  | lean160 =>
-    exact lean160_verify_spec hf fit.1 hg
+  | leanSphincs =>
+    exact leanSphincs_verify_spec hf fit.1 hg
   | fips par hp =>
     have hmem : par ∈ standard := hp
     simp only [standard, List.mem_cons, List.not_mem_nil, or_false] at hmem

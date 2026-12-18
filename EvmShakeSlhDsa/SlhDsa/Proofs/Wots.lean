@@ -345,16 +345,16 @@ theorem wots_loop_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
       pass.pos (by decide) r', pass.depth (by decide) (frame.depth (by decide) depth), out⟩
 
 def EncodeAt (c : ByteArray) (o body : Nat) : Prop :=
-  AddressAt c o (plan .lean160) 7 0 0 ∧ MoveAt c (o+56) 0x1a00 0x920 20 ∧
+  AddressAt c o (plan .leanSphincs) 7 0 0 ∧ MoveAt c (o+56) 0x1a00 0x920 20 ∧
   TakeAt c (o+65) 0x1a14 4 ∧ HashCall c (o+86) 24 body (o+95) ∧ ByteAt c (o+95) 0x5b
 
 def encodeGas (cost : Nat → Nat → Nat) :=
-  addrGas 7 0 0 + 15 + 36 + thGas (plan .lean160) cost 24 + 1
+  addrGas 7 0 0 + 15 + 36 + thGas (plan .leanSphincs) cost 24 + 1
 
 set_option maxHeartbeats 1300000 in
 set_option maxRecDepth 3500 in
 theorem encode_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
-    (h : EncodeAt code pc body) (hb : HashBody code (plan .lean160) body entry)
+    (h : EncodeAt code pc body) (hb : HashBody code (plan .leanSphincs) body entry)
     (cost : Nat → Nat → Nat) (hlen : seed.length = 20)
     (key : Holds msg.data 0 seed.toByteArray) (pos : SmallPos u) (regs : PosRegs mem u)
     (src : Holds msg.data off sig.toByteArray) (len : 4 ≤ sig.length)
@@ -365,7 +365,7 @@ theorem encode_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
     Hoare fork (At code msg pc rest mem gas st ss rd)
       (fun e => ∃ b, At code msg (pc+96) rest b (gas-encodeGas cost) st ss rd e ∧
         b.size = mem.size ∧ Reg b 0x800 (off+4) ∧ PosRegs b u ∧ Reg b 0x940 height ∧
-        Holds b 0x920 (encoded (plan .lean160) seed u message sig).toByteArray) := by
+        Holds b 0x920 (encoded (plan .leanSphincs) seed u message sig).toByteArray) := by
   obtain ⟨ad, mv, take, hc, ⟨l,l'⟩⟩ := h
   have room := src.1
   rw [List.size_toByteArray] at room
@@ -410,27 +410,27 @@ theorem encode_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
   have arg := hash_input (by decide) hlen
     (stay _ _ (by decide) (by rw [List.size_toByteArray, hlen]; decide) k)
     (stay _ _ (by decide) (by rw [List.size_toByteArray, address_length]; decide) address) payload
-  have argLen : (seed ++ addr (plan .lean160) u 7 0 0 ++ (message ++ sig.take 4)).length =
+  have argLen : (seed ++ addr (plan .leanSphincs) u 7 0 0 ++ (message ++ sig.take 4)).length =
       20+22+24 := by
     rw [List.length_append, List.length_append, List.length_append, hlen, address_length, lv, size]
     rfl
   let g := gas-addrGas 7 0 0-15-36
-  have paid : thGas (plan .lean160) cost 24 + 1 ≤ g := by unfold g; omega
+  have paid : thGas (plan .leanSphincs) cost 24 + 1 ≤ g := by unfold g; omega
   obtain ⟨e3, r3, b', he3, sz3, out, frame⟩ :=
     th_call_spec (gas := g) (cost := cost) (mem := b) hf hc hb (by intro h; cases h)
       (by decide) hd arg argLen (by rw [argLen]; decide) (by omega) hr (by omega) e2 he2
-  obtain ⟨last, r4, done⟩ := jumpdest (gas := g-thGas (plan .lean160) cost 24)
+  obtain ⟨last, r4, done⟩ := jumpdest (gas := g-thGas (plan .leanSphincs) cost 24)
     l l' (by omega) e3 he3
   have pass : ArrayFrame 0xb00 mem b' := fun a x lo hi sep prev =>
     frame a x (by omega) (by omega) (stay a x lo (by omega) (low a x (by omega) prev))
-  rw [show gas - (addrGas 7 0 0 + 15 + 36 + thGas (plan .lean160) cost 24 + 1) =
-    g-thGas (plan .lean160) cost 24-1 by unfold g; omega]
+  rw [show gas - (addrGas 7 0 0 + 15 + 36 + thGas (plan .leanSphincs) cost 24 + 1) =
+    g-thGas (plan .leanSphincs) cost 24-1 by unfold g; omega]
   exact ⟨last, r1.trans (r2.trans (r3.trans r4)), b', done, sz3.trans sb,
     frame _ _ (by decide) (.inl (by rw [size_wordBytes]; decide)) (holds_memoryWrite fw),
     pass.pos (by decide) regs, pass.depth (by decide) dep, out⟩
 
 def PrepareAt (c : ByteArray) (o : Nat) (p : Plan) (body reject loop : Nat) : Prop :=
-  (p = plan .lean160 ∧ EncodeAt c o body ∧ InitAt c (o+96) 20 ∧
+  (p = plan .leanSphincs ∧ EncodeAt c o body ∧ InitAt c (o+96) 20 ∧
     SumLoopAt c (o+115) 40 ∧ o+115 < 2^256 ∧ SumAt c (o+176) reject ∧
     RejectAt c reject ∧ reject < 2^256 ∧ loop = o+189) ∨
   (p.plusC = false ∧ InitAt c o p.n ∧ SumLoopAt c (o+19) (2*p.n) ∧ o+19 < 2^256 ∧
@@ -462,14 +462,14 @@ theorem prepare_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
         Holds b 0xa80 (digitBytes p (encoded p seed u message sig)).toByteArray) := by
   rcases h with ⟨rfl, enc, init, sum, bound, test, bad, fit, rfl⟩ |
     ⟨hp, init, sum, bound, cs, rfl⟩
-  · rw [show prepGas (plan .lean160) cost = encodeGas cost + 4592 from rfl] at hg ⊢
+  · rw [show prepGas (plan .leanSphincs) cost = encodeGas cost + 4592 from rfl] at hg ⊢
     refine Triple.seq (encode_spec hf hd enc hb cost hlen key pos regs src
-      (Nat.le_trans (by decide : 4 ≤ wotsBytes (plan .lean160)) len)
+      (Nat.le_trans (by decide : 4 ≤ wotsBytes (plan .leanSphincs)) len)
       cur dep node lv space ha hr (by omega)) ?_
     rintro e ⟨m, he, sz, current, r, d, out⟩
-    let x := encoded (plan .lean160) seed u message sig
-    have length : x.length = 20 := hash_length (p := plan .lean160) (by decide)
-      (seed ++ addr (plan .lean160) u 7 0 0 ++ (message ++ sig.take 4))
+    let x := encoded (plan .leanSphincs) seed u message sig
+    have length : x.length = 20 := hash_length (p := plan .leanSphincs) (by decide)
+      (seed ++ addr (plan .leanSphincs) u 7 0 0 ++ (message ++ sig.take 4))
     by_cases ok : digitSum x 40 = 375
     · obtain ⟨last, path, b, done, data, sz', keep⟩ :=
         prepare_continue_spec (gas := gas-encodeGas cost) hf bound init sum test out length ok
@@ -562,9 +562,9 @@ theorem wots_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
     exact ⟨last, path, g', by omega, by omega, b, done, sz'.trans sz, cur', r', d', out⟩
 
 set_option maxHeartbeats 5600000 in
-theorem lean160_wots_layout :
-    WotsAt lean160Code 848 (plan .lean160) 1496 244 1038 1310 := by
-  unfold lean160Code
+theorem leanSphincs_wots_layout :
+    WotsAt leanSphincsCode 848 (plan .leanSphincs) 1496 244 1038 1310 := by
+  unfold leanSphincsCode
   simp only [WotsAt, PrepareAt, EncodeAt, InitAt, SumLoopAt, SumAt, RejectAt, RetAt,
       WotsLoopAt, ZeroAt,
       WotsItemAt, DigitAt, WriteAt, TakeAt, ChainAt, ChainTestAt, BelowAt, JumpIfAt,

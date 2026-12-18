@@ -245,7 +245,7 @@ theorem buffer_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
     rw [List.size_toByteArray, header]; exact msgAt
 
 def MsgHashAt (c : ByteArray) (o : Nat) (p : Plan) (entry : Nat) : Prop :=
-  (p = plan .lean160 ∧ PushAt c o 1 120 ∧ PushAt c (o+2) 2 0x2400 ∧
+  (p = plan .leanSphincs ∧ PushAt c o 1 120 ∧ PushAt c (o+2) 2 0x2400 ∧
     ByteAt c (o+5) 0x20 ∧ WriteAt c (o+6) 0xa00) ∨
   (p.plusC = false ∧ PushAt c o 2 (o+23) ∧ PushAt c (o+3) 1 p.mb ∧
     PushAt c (o+5) 2 0xa00 ∧ LengthAt c (o+8) (fixedSize p) ∧
@@ -288,7 +288,7 @@ theorem msg_hash_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
       rw [size_wordBytes]; omega
     refine Triple.of_imp fun _ he => ⟨_, ?_, size_memoryWrite fw,
       holds_keccak (holds_memoryWrite fw) _⟩
-    rw [show msgHashGas (plan .lean160) cost 40 = 12+keccak256Cost (w256 120) from rfl,
+    rw [show msgHashGas (plan .leanSphincs) cost 40 = 12+keccak256Cost (w256 120) from rfl,
       show gas-(12+keccak256Cost (w256 120)) = gas-3-3-keccak256Cost (w256 120)-6 by omega]
     exact he
   · simp only [msgHashGas, msgHashSize, hp, Bool.false_eq_true, ↓reduceIte] at hg ⊢
@@ -510,16 +510,16 @@ theorem start_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
 
 set_option maxHeartbeats 5500000 in
 set_option maxRecDepth 3500 in
-theorem lean160_start_layout : StartAt lean160Code (plan .lean160) 244 0 := by
-  have frame : (plan .lean160).frame =
+theorem leanSphincs_start_layout : StartAt leanSphincsCode (plan .leanSphincs) 244 0 := by
+  have frame : (plan .leanSphincs).frame =
       [0,18,108,101,97,110,83,80,72,73,78,67,83,58,49,54,48,45,118,49] := by decide +kernel
   unfold StartAt MsgHashAt
   simp only [BufferAt, LengthAt, CdAt, digestPc, FrameAt, ByteStoreAt, frameSize,
     afterCheck, headerSize, ParseAt, FieldAt, ZeroAt, SetAt, WriteAt, ReadAt, ShrAt,
-    fieldEnd, msgHashSize, frame, lean160Code, CheckAt, JumpIfAt,
-    show (plan .lean160).plusC = true from rfl, Bool.true_eq_false, false_and,
+    fieldEnd, msgHashSize, frame, leanSphincsCode, CheckAt, JumpIfAt,
+    show (plan .leanSphincs).plusC = true from rfl, Bool.true_eq_false, false_and,
     or_false, true_and, ↓reduceIte]
-  simp only [show 2*(plan .lean160).n ≠ 0 by decide,
+  simp only [show 2*(plan .leanSphincs).n ≠ 0 by decide,
     show (18 : UInt8) ≠ 0 by decide,
     show (108 : UInt8) ≠ 0 by decide,
     show (101 : UInt8) ≠ 0 by decide,
@@ -537,8 +537,8 @@ theorem lean160_start_layout : StartAt lean160Code (plan .lean160) 244 0 := by
     show (48 : UInt8) ≠ 0 by decide,
     show (45 : UInt8) ≠ 0 by decide,
     show (118 : UInt8) ≠ 0 by decide,
-    show octets (plan .lean160).treeBits ≠ 32 by decide,
-    show octets (plan .lean160).leafBits ≠ 32 by decide, ↓reduceIte]
+    show octets (plan .leanSphincs).treeBits ≠ 32 by decide,
+    show octets (plan .leanSphincs).leafBits ≠ 32 by decide, ↓reduceIte]
   repeat' first
       | with_reducible apply And.intro
       | exact byte_at_nat (by decide) (by decide +kernel)

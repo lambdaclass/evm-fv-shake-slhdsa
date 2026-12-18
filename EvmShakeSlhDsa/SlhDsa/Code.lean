@@ -2,7 +2,7 @@ import EvmShakeSlhDsa.Shake256.Code
 import EthLib.Cryptography.SlhDsa
 
 /-!
-# Parametric EVM Bytecode Emitter for SLH-DSA-SHAKE (FIPS 205) and `leanSPHINCS-160-v1`
+# Parametric EVM Bytecode Emitter for SLH-DSA-SHAKE (FIPS 205) and `leanSPHINCS`
 -/
 
 namespace EvmShakeSlhDsa.SlhDsa

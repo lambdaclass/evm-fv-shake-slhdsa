@@ -69,12 +69,12 @@ theorem holds_drop {b : ByteArray} {a n : Nat} {s : Bytes} (h : Holds b a s.toBy
 def leanLayout : Layout := ⟨244, 252, 520, 394, 697, 518, 712, leanLabels, 1496, 0⟩
 
 set_option maxHeartbeats 1500000 in
-theorem lean160_layout : VerifierLayout lean160Code .lean160 leanLayout := by
-  simp only [VerifierLayout, show startEnd (plan .lean160) = 208 by decide +kernel]
-  refine ⟨lean160_start_layout, lean160_blocks.2.1, by decide, ?_, lean160_fors_layout,
-    ?_, lean160_ht_layout.1, lean160_ht_layout.2, lean160_blocks.2.2.2.1, lean160_climb_layout.2.2⟩
+theorem leanSphincs_layout : VerifierLayout leanSphincsCode .leanSphincs leanLayout := by
+  simp only [VerifierLayout, show startEnd (plan .leanSphincs) = 208 by decide +kernel]
+  refine ⟨leanSphincs_start_layout, leanSphincs_blocks.2.1, by decide, ?_, leanSphincs_fors_layout,
+    ?_, leanSphincs_ht_layout.1, leanSphincs_ht_layout.2, leanSphincs_blocks.2.2.2.1, leanSphincs_climb_layout.2.2⟩
   all_goals
-    simp only [CallAt, GoAt, lean160Code, leanLayout]
+    simp only [CallAt, GoAt, leanSphincsCode, leanLayout]
     repeat' first
       | with_reducible apply And.intro
       | exact byte_at_nat (by decide) (by decide +kernel)
@@ -271,30 +271,30 @@ theorem verifier_runsOk (hf : .dencun ≤ fork) (fit : InputFits (plan profile) 
     RunsOk bound runChild evm within :=
   (verifier_spec hf fit layout subr hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
-def lean160Gas (size : Nat) :=
-  verifierGas (plan .lean160) (messageSize (plan .lean160) size)
+def leanSphincsGas (size : Nat) :=
+  verifierGas (plan .leanSphincs) (messageSize (plan .leanSphincs) size)
 
-theorem lean160_verify_spec (hf : .dencun ≤ fork) (fit : msg.data.size < 2^256)
-    (hg : lean160Gas msg.data.size ≤ gas) :
-    Spec fork (At lean160Code msg 0 [] .empty gas st ss rd)
-      (Answer .lean160 msg gas st ss) :=
-  verifier_spec (cost := shakeFee) hf ⟨fit, by intro h; cases h⟩ lean160_layout
+theorem leanSphincs_verify_spec (hf : .dencun ≤ fork) (fit : msg.data.size < 2^256)
+    (hg : leanSphincsGas msg.data.size ≤ gas) :
+    Spec fork (At leanSphincsCode msg 0 [] .empty gas st ss rd)
+      (Answer .leanSphincs msg gas st ss) :=
+  verifier_spec (cost := shakeFee) hf ⟨fit, by intro h; cases h⟩ leanSphincs_layout
     (by intro h; cases h) hg
 
-theorem lean160_verify_runFrame (hf : .dencun ≤ fork) (fit : msg.data.size < 2^256)
-    (hg : lean160Gas msg.data.size ≤ gas)
-    (hp : At lean160Code msg 0 [] .empty gas st ss rd evm)
+theorem leanSphincs_verify_runFrame (hf : .dencun ≤ fork) (fit : msg.data.size < 2^256)
+    (hg : leanSphincsGas msg.data.size ≤ gas)
+    (hp : At leanSphincsCode msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     ∃ stopped, runFrame (step fork) (step_decreases fork) bound runChild evm within =
-      .ok stopped ∧ ∃ g, g ≤ gas ∧ gas - g ≤ lean160Gas msg.data.size ∧ Halted false
-        (wordBytes (if verifyData .lean160 msg.data.toList then 1 else 0)) g st ss stopped :=
-  (lean160_verify_spec hf fit hg).runFrame hp within
+      .ok stopped ∧ ∃ g, g ≤ gas ∧ gas - g ≤ leanSphincsGas msg.data.size ∧ Halted false
+        (wordBytes (if verifyData .leanSphincs msg.data.toList then 1 else 0)) g st ss stopped :=
+  (leanSphincs_verify_spec hf fit hg).runFrame hp within
 
-theorem lean160_verify_runsOk (hf : .dencun ≤ fork) (fit : msg.data.size < 2^256)
-    (hg : lean160Gas msg.data.size ≤ gas)
-    (hp : At lean160Code msg 0 [] .empty gas st ss rd evm)
+theorem leanSphincs_verify_runsOk (hf : .dencun ≤ fork) (fit : msg.data.size < 2^256)
+    (hg : leanSphincsGas msg.data.size ≤ gas)
+    (hp : At leanSphincsCode msg 0 [] .empty gas st ss rd evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     RunsOk bound runChild evm within :=
-  (lean160_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
+  (leanSphincs_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
 end EvmShakeSlhDsa.SlhDsa.Proofs

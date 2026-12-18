@@ -503,12 +503,12 @@ theorem ht_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
 def leanLabels : HtLabels := ⟨848, 1038, 1310, 244, 1312, 1481, 846⟩
 
 set_option maxHeartbeats 2600000 in
-theorem lean160_ht_layout :
-    ByteAt lean160Code 712 0x5b ∧ LayerAt lean160Code 713 (plan .lean160) 1496 leanLabels := by
-  refine ⟨?_, ?_, ?_, ?_, lean160_wots_layout, ?_, ?_, ?_, lean160_climb_layout.2.1, ?_⟩
+theorem leanSphincs_ht_layout :
+    ByteAt leanSphincsCode 712 0x5b ∧ LayerAt leanSphincsCode 713 (plan .leanSphincs) 1496 leanLabels := by
+  refine ⟨?_, ?_, ?_, ?_, leanSphincs_wots_layout, ?_, ?_, ?_, leanSphincs_climb_layout.2.1, ?_⟩
   all_goals
     simp only [DepthAt, VariableAt, SetAt, CallAt, GoAt, AdvanceAt, SplitAt, BelowAt,
-      JumpIfAt, IncAt, ReadAt, WriteAt, plan, leanLabels, depthSize, ↓reduceIte, lean160Code]
+      JumpIfAt, IncAt, ReadAt, WriteAt, plan, leanLabels, depthSize, ↓reduceIte, leanSphincsCode]
     repeat' first
       | with_reducible apply And.intro
       | exact byte_at_nat (by decide) (by decide +kernel)

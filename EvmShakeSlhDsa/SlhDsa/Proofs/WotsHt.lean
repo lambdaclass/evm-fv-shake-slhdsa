@@ -360,14 +360,14 @@ theorem prepare_reject_spec {seed message sig : Bytes} {u : Pos} {dst : Nat}
     (hf : .dencun ≤ fork) (ho : pc+19 < 2 ^ 256) (hd : dst < 2 ^ 256)
     (init : InitAt code pc 20) (loop : SumLoopAt code (pc+19) 40)
     (c : SumAt code (pc+80) dst) (r : RejectAt code dst)
-    (source : Holds mem 0x920 (encoded (plan .lean160) seed u message sig).toByteArray)
-    (bad : digitSum (encoded (plan .lean160) seed u message sig) 40 ≠ 375)
+    (source : Holds mem 0x920 (encoded (plan .leanSphincs) seed u message sig).toByteArray)
+    (bad : digitSum (encoded (plan .leanSphincs) seed u message sig) 40 ≠ 375)
     (space : 0xb00 ≤ mem.size) (ha : mem.size % 32 = 0)
     (hr : rest.length + 3 ≤ STACK_LIMIT) (hg : 4592 ≤ gas) :
-    wots (plan .lean160) seed u message sig = none ∧
+    wots (plan .leanSphincs) seed u message sig = none ∧
     Spec fork (At code msg pc rest mem gas st ss rd)
       (Halted false (wordBytes 0) (gas-4592) st ss) := by
-  have len : (encoded (plan .lean160) seed u message sig).length = 20 := by
+  have len : (encoded (plan .leanSphincs) seed u message sig).length = 20 := by
     simp only [encoded, th, hashBytes, plan, ↓reduceIte, List.length_take,
       Vector.length_toList]
     rfl
