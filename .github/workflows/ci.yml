@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  proofs:
+    name: Lean proofs and checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # EthLib and its dependencies are kept per pinned manifest.
+      - uses: actions/cache@v4
+        with:
+          path: .lake/packages
+          key: lake-${{ hashFiles('lake-manifest.json', 'lean-toolchain') }}
+
+      - name: Mathlib cache
+        run: lake exe cache get
+
+      - name: Proofs
+        run: lake build
+
+      # The proved constants against the assembler, the bytecode manifest and the Foundry tests,
+      # and the axioms of the main theorems.
+      - name: Checks
+        run: lake env lean scripts/Checks.lean
+
+  foundry:
+    name: Foundry tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Tests
+        working-directory: foundry
+        run: forge test --gas-limit 2000000000 -vv

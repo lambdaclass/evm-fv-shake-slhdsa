@@ -188,42 +188,17 @@ signature lengths before packing, plus the 40-byte message requirement for leanS
 ## Reproduce
 
 Run commands from the repository root with Lean `v4.36.0`, Foundry, Python 3, and Geth `evm` 1.16.4.
-`lakefile.lean` resolves `EthLib` through sibling path `../EthLib`, including its package directory.
-Use the EthLib implementation in [`ethereum/EthLib#6646`](https://github.com/ethereum/EthLib/pull/6646); an arbitrary upstream checkout is insufficient.
-The required modules include `EthLib.Cryptography.SlhDsa` and `EthLib.Cryptography.Proofs.Hash.Keccak.Squeeze`.
+`lakefile.lean` pins `EthLib` to the branch of [`ethereum/EthLib#6646`](https://github.com/ethereum/EthLib/pull/6646), which adds `EthLib.Cryptography.SlhDsa` and `EthLib.Cryptography.Proofs.Hash.Keccak.Squeeze`.
 
 ```sh
-test -f ../EthLib/EthLib/Cryptography/SlhDsa.lean
-test -f ../EthLib/EthLib/Cryptography/Proofs/Hash/Keccak/Squeeze.lean
+lake exe cache get
 lake build
+lake env lean scripts/Checks.lean
 (cd foundry && forge test --gas-limit 2000000000 -vv)
 ```
 
-The recorded Lean build completed 2,534 jobs. Incremental job counts depend on cached artifacts.
-
-Check assembler parity and print representative axiom reports; the parity check is outside the proof TCB:
-
-```sh
-lake env lean --stdin <<'LEAN'
-import EvmShakeSlhDsa
-open EvmShakeSlhDsa
-open EvmShakeSlhDsa.Shake256.Proofs
-open EvmShakeSlhDsa.SlhDsa.Proofs
-#eval show IO Unit from do
-  let check (code : Asm.Code) (expected : ByteArray) : IO Unit := do
-    match Asm.link code with
-    | .error e => throw (IO.userError e)
-    | .ok actual =>
-      unless actual == expected do
-        throw (IO.userError "bytecode mismatch")
-  check Shake256.xof xofBytecode
-  for v in ([.leanSphincs, profile128s, profile128f, profile192s, profile192f, profile256s, profile256f] : List EthLib.Cryptography.SlhDsa.Profile) do
-    check (SlhDsa.verifier v) (verifiedBytecode v)
-  IO.println "8 bytecodes match"
-#print axioms xofBytecode_runFrame
-#print axioms all_profiles_verify_runFrame
-LEAN
-```
+`scripts/Checks.lean` fails unless the eight proved constants are what `Asm.link` emits, `foundry/bytecodes.txt` and the Foundry tests hold those bytes, and the main theorems use only the standard axioms.
+CI runs these four commands on every pull request.
 
 Replay the eight measured rows on Geth; assertions check exact output bytes and frame gas:
 
@@ -285,7 +260,7 @@ The Diffo campaign configuration is not bundled here; reproducing that campaign 
 
 - The TCB includes the Lean 4.36.0 kernel and the standard axioms listed above.
 - Specification trust rests on `EthLib.Execution.Evm`, `EthLib.Cryptography.Hash.Keccak.Shake`, and `EthLib.Cryptography.SlhDsa`.
-- `Asm.link` is outside the TCB. Deploy `xofBytecode` or `verifiedBytecode v`, or check assembler parity on every release.
+- `Asm.link` is outside the TCB. Deploy `xofBytecode` or `verifiedBytecode v`; `scripts/Checks.lean` checks assembler parity.
 - Theorems require `fork ≥ .dencun`, entry at PC zero with empty stack/memory, and `calldata.size < 2^256`.
 - FIPS additionally requires `InputFits`, including fit of the message-buffer endpoint in 256-bit addressing.
 - SHAKE requires `8192 + max(msgLen, outLen) < 2^256`.
@@ -303,7 +278,8 @@ The Diffo campaign configuration is not bundled here; reproducing that campaign 
 | `EvmShakeSlhDsa/SlhDsa/Code.lean` | Parametric SLH-DSA / leanSPHINCS emitter |
 | `EvmShakeSlhDsa/SlhDsa/Proofs/` | `Common`, `ClimbFors`, `WotsHt`, `Verifier`, `AddressClimb`, `Fors`, `Wots`, `Hypertree`, `Start`, `EndToEnd`, `FipsLayout`, `FipsBytecodes`, `FipsEndToEnd` |
 | `foundry/` | Solidity test harnesses and `bytecodes.txt`; the manifest also includes the permutation subroutine |
-| `lakefile.lean`, `lean-toolchain` | Sibling dependency resolution and Lean version |
+| `lakefile.lean`, `lean-toolchain` | Pinned EthLib dependency and Lean version |
+| `scripts/Checks.lean` | Assembler parity, bytecode manifest, Foundry bytecodes, and axiom checks |
 
 ## License
 
