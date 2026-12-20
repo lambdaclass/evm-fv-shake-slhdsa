@@ -8,6 +8,8 @@ import EvmShakeSlhDsa.SlhDsa.Proofs.FipsEndToEnd
 import EvmShakeSlhDsa.SlhDsa.Proofs.Start
 import EvmShakeSlhDsa.SlhDsa.Proofs.Calls
 import EvmShakeSlhDsa.SlhDsa.Proofs.Constructor
+import EvmShakeSlhDsa.Checks.Bytecode
+import Batteries.Tactic.OpenPrivate
 import Lean.Util.CollectAxioms
 import Lean.Elab.Command
 
@@ -37,6 +39,9 @@ elab "#assert_standard_axioms " ids:ident* : command => do
         throwErrorAt id "{name} depends on the axiom {ax}"
 
 end EvmShakeSlhDsa.Checks
+
+open private EvmShakeSlhDsa.Shake256.Proofs.ShakeReloc
+  from EvmShakeSlhDsa.Shake256.Proofs.Relocated
 
 /-! ## Every theorem and definition that `Checks.Statements` pins -/
 
@@ -176,3 +181,114 @@ end EvmShakeSlhDsa.Checks
   EvmShakeSlhDsa.Shake256.Proofs.permBytesAt
   EvmShakeSlhDsa.Shake256.Proofs.iotaCopyCode
   EvmShakeSlhDsa.Shake256.Proofs.loopStepCode
+  EvmShakeSlhDsa.Shake256.Proofs.perm_spec
+  EvmShakeSlhDsa.Shake256.Proofs.relocated_shake_subroutine_spec
+  EvmShakeSlhDsa.SlhDsa.Proofs.verifyData_encode
+  EvmShakeSlhDsa.SlhDsa.Proofs.wrong_length_verify_spec
+  EvmShakeSlhDsa.Shake256.Proofs.HasPerm
+  EvmShakeSlhDsa.Shake256.Proofs.StateMem
+  EvmShakeSlhDsa.Shake256.Proofs.lane
+  EvmShakeSlhDsa.Shake256.Proofs.ShakeReloc
+  EvmShakeSlhDsa.Shake256.Proofs.shakeBlock
+  EvmShakeSlhDsa.Shake256.Proofs.shakePrefixNumber
+  EvmShakeSlhDsa.Shake256.Proofs.shakeFixedMask
+  EvmShakeSlhDsa.Shake256.Proofs.shakeRelocMask
+  EvmShakeSlhDsa.Shake256.Proofs.shakeDestMask
+  EvmShakeSlhDsa.Shake256.Proofs.Dest
+  EvmShakeSlhDsa.Shake256.Proofs.Preserved
+  EvmShakeSlhDsa.Shake256.Proofs.W
+  EvmShakeSlhDsa.Shake256.Proofs.absorbCost
+  EvmShakeSlhDsa.Shake256.Proofs.squeezeCost
+  EvmShakeSlhDsa.Shake256.Proofs.passCost
+  EvmShakeSlhDsa.Shake256.Proofs.takeCost
+  EvmShakeSlhDsa.Shake256.Proofs.moreCost
+  EvmShakeSlhDsa.SlhDsa.Proofs.CheckAt
+  EvmShakeSlhDsa.SlhDsa.Proofs.RejectAt
+  EvmShakeSlhDsa.SlhDsa.Proofs.PushAt
+  EvmShakeSlhDsa.SlhDsa.Proofs.JumpIfAt
+  EvmShakeSlhDsa.SlhDsa.Proofs.RetAt
+  EvmShakeSlhDsa.SlhDsa.Proofs.badLength
+  EvmShakeSlhDsa.SlhDsa.Proofs.badGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.requiredBytes
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128sGas_7920
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128fGas_17152
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192sGas_16304
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192fGas_35744
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256sGas_29888
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256fGas_49952
+  EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum.eq_1
+  EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum.eq_2
+  EvmShakeSlhDsa.SlhDsa.Proofs.startGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.bufferGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.msgHashGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.fixedSize
+  EvmShakeSlhDsa.SlhDsa.Proofs.headerSize
+  EvmShakeSlhDsa.SlhDsa.Proofs.forsGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.treeGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.compressGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.prepGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.encodeGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.layerHeight
+  EvmShakeSlhDsa.SlhDsa.Proofs.thGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.frameGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.copyCost
+  EvmShakeSlhDsa.SlhDsa.Proofs.addrGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.tagGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.keyGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.opGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.byteGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.finishGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.shrGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.w256
+  EvmShakeSlhDsa.Asm.Piece
+  EvmShakeSlhDsa.Asm.Code
+  EvmShakeSlhDsa.Asm.raw
+  EvmShakeSlhDsa.Asm.be
+  EvmShakeSlhDsa.Asm.push
+  EvmShakeSlhDsa.Asm.dup
+  EvmShakeSlhDsa.Asm.add
+  EvmShakeSlhDsa.Asm.shl
+  EvmShakeSlhDsa.Asm.shr
+  EvmShakeSlhDsa.Asm.mask
+  EvmShakeSlhDsa.Asm.rd
+  EvmShakeSlhDsa.Asm.wr
+  EvmShakeSlhDsa.Asm.copy
+  EvmShakeSlhDsa.Asm.many
+  EvmShakeSlhDsa.Shake256.rol
+  EvmShakeSlhDsa.Shake256.parity
+  EvmShakeSlhDsa.Shake256.delta
+  EvmShakeSlhDsa.Shake256.row
+  EvmShakeSlhDsa.Shake256.Proofs.flatBytes
+  EvmShakeSlhDsa.Shake256.Proofs.rcTableBytes
+  EvmShakeSlhDsa.Shake256.Proofs.rcTableList
+  EvmShakeSlhDsa.Shake256.Proofs.xofBytecode_size
+  EvmShakeSlhDsa.Shake256.Proofs.xofBytecode_keccak256
+  EvmShakeSlhDsa.SlhDsa.Proofs.leanSphincsCode_size
+  EvmShakeSlhDsa.SlhDsa.Proofs.leanSphincsCode_keccak256
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128sCode_size
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128sCode_keccak256
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128fCode_size
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128fCode_keccak256
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192sCode_size
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192sCode_keccak256
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192fCode_size
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192fCode_keccak256
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256sCode_size
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256sCode_keccak256
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256fCode_size
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256fCode_keccak256
+
+/-! ## The other theorems of `Checks.Bytecode`: the images of the runtimes and their lemmas -/
+
+#assert_standard_axioms
+  EvmShakeSlhDsa.eq_of_data_toList
+  EvmShakeSlhDsa.laneAt_ofNat
+  EvmShakeSlhDsa.keccak256_ofNat
+  EvmShakeSlhDsa.Shake256.Proofs.xofBytecode_eq
+  EvmShakeSlhDsa.SlhDsa.Proofs.leanSphincsCode_eq
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128sCode_eq
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128fCode_eq
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192sCode_eq
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192fCode_eq
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256sCode_eq
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256fCode_eq

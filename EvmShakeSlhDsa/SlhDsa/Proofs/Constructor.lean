@@ -5,12 +5,20 @@ import EvmShakeSlhDsa.Shake256.Proofs.EndToEnd
 /-!
 # Deployment of a runtime by the 14-byte constructor
 
-The Foundry tests deploy each runtime behind a constructor of 14 bytes:
+The constructor has 14 bytes:
 `PUSH2 n, PUSH1 0x0e, PUSH1 0, CODECOPY, PUSH2 n, PUSH1 0, RETURN`, where `n` is the size of
 the runtime as a big-endian 16-bit word.
 
-It copies the `n` bytes after itself to memory and returns them, so the creation deploys the
+It copies the `n` bytes after itself to memory and returns them, so the init frame returns the
 runtime byte for byte.
+
+The proofs cover the init frame up to its RETURN: the bytes it returns and the gas it executes.
+They do not cover what CREATE charges and checks around that frame: the EIP-3860 cost of the
+init code words, the base fee of CREATE, the code deposit of 200 gas a byte, and the checks on
+the returned code.
+
+The FIPS 205 Foundry tests deploy their runtimes through CREATE behind this constructor.
+The `leanSPHINCS` and `SHAKE256` Foundry tests place their runtimes with `vm.etch` instead.
 -/
 
 namespace EvmShakeSlhDsa
@@ -36,12 +44,14 @@ example : ctorBytes 1509 =
 /-- The init code of a creation that deploys `runtime`: the constructor, then the runtime. -/
 def initCode (runtime : ByteArray) : ByteArray := ctorBytes runtime.size ++ runtime
 
-/-- The gas of the constructor for a runtime of `size` bytes.
+/-- The gas that the init frame executes for a runtime of `size` bytes.
 
 Five pushes cost 3 each, CODECOPY costs 3 and 3 a word, and memory grows from nothing to the
 words of the runtime, at 3 a word plus the square of the words over 512.
 
-RETURN reads only memory that CODECOPY grew, so it pays nothing. -/
+RETURN reads only memory that CODECOPY grew, so it pays nothing.
+
+The charges of CREATE outside the frame are not part of it. -/
 def initCodeGas (size : Nat) : Nat := 18 + 6 * wordCount size + wordCount size ^ 2 / 512
 
 theorem size_ctorBytes (size : Nat) : (ctorBytes size).size = 14 := rfl
@@ -124,7 +134,9 @@ variable {fork : Fork} {msg : Message fork} {st : State.TransactionState} {ss : 
 The constructor never reads CALLVALUE, the call data, the state or the substate, so this holds
 for every message, whatever value it sends, and on every fork.
 
-It spends exactly `initCodeGas runtime.size`. -/
+The init frame spends exactly `initCodeGas runtime.size` up to its RETURN. That excludes the
+EIP-3860 cost of the init code words, the base fee of CREATE and the code deposit of 200 gas a
+byte. -/
 theorem initCode_returns {runtime : ByteArray} (hs : runtime.size < 2 ^ 16)
     (hg : initCodeGas runtime.size ≤ gas) :
     Spec fork (At (initCode runtime) msg 0 [] .empty gas st ss rd)
@@ -195,7 +207,7 @@ theorem initCode_returns_of {runtime : ByteArray} {n cost : Nat} (hsize : runtim
 
 Each size comes from a lemma about the runtime, so no proof reads its bytes.
 
-The runtimes of 5,803 to 5,806 bytes all fill 182 words, so their constructors cost the same. -/
+The runtimes of 5,803 to 5,806 bytes all fill 182 words, so their init frames cost the same. -/
 
 theorem initCodeGas_1509 : initCodeGas 1509 = 310 := by decide
 theorem initCodeGas_4562 : initCodeGas 4562 = 915 := by decide
@@ -204,55 +216,63 @@ theorem initCodeGas_5804 : initCodeGas 5804 = 1174 := by decide
 theorem initCodeGas_5805 : initCodeGas 5805 = 1174 := by decide
 theorem initCodeGas_5806 : initCodeGas 5806 = 1174 := by decide
 
-/-- The constructor deploys the 1,509-byte `leanSPHINCS` verifier for 310 gas. -/
+/-- The init code of the 1,509-byte `leanSPHINCS` verifier returns it, after 310 gas
+of its init frame. -/
 theorem leanSphincs_initCode_returns (hg : 310 ≤ gas) :
     Spec fork (At (initCode leanSphincsCode) msg 0 [] .empty gas st ss rd)
       (Halted false leanSphincsCode (gas - 310) st ss) :=
   initCode_returns_of leanSphincs_size (by decide) initCodeGas_1509 hg
 
-/-- The constructor deploys the 5,804-byte `SLH-DSA-SHAKE-128s` verifier for 1,174 gas. -/
+/-- The init code of the 5,804-byte `SLH-DSA-SHAKE-128s` verifier returns it, after 1,174 gas
+of its init frame. -/
 theorem fips128s_initCode_returns (hg : 1174 ≤ gas) :
     Spec fork (At (initCode fips128sCode) msg 0 [] .empty gas st ss rd)
       (Halted false fips128sCode (gas - 1174) st ss) :=
   initCode_returns_of (by rw [fips128sCode, size_fipsBytecode]; rfl) (by decide)
     initCodeGas_5804 hg
 
-/-- The constructor deploys the 5,805-byte `SLH-DSA-SHAKE-128f` verifier for 1,174 gas. -/
+/-- The init code of the 5,805-byte `SLH-DSA-SHAKE-128f` verifier returns it, after 1,174 gas
+of its init frame. -/
 theorem fips128f_initCode_returns (hg : 1174 ≤ gas) :
     Spec fork (At (initCode fips128fCode) msg 0 [] .empty gas st ss rd)
       (Halted false fips128fCode (gas - 1174) st ss) :=
   initCode_returns_of (by rw [fips128fCode, size_fipsBytecode]; rfl) (by decide)
     initCodeGas_5805 hg
 
-/-- The constructor deploys the 5,806-byte `SLH-DSA-SHAKE-192s` verifier for 1,174 gas. -/
+/-- The init code of the 5,806-byte `SLH-DSA-SHAKE-192s` verifier returns it, after 1,174 gas
+of its init frame. -/
 theorem fips192s_initCode_returns (hg : 1174 ≤ gas) :
     Spec fork (At (initCode fips192sCode) msg 0 [] .empty gas st ss rd)
       (Halted false fips192sCode (gas - 1174) st ss) :=
   initCode_returns_of (by rw [fips192sCode, size_fipsBytecode]; rfl) (by decide)
     initCodeGas_5806 hg
 
-/-- The constructor deploys the 5,805-byte `SLH-DSA-SHAKE-192f` verifier for 1,174 gas. -/
+/-- The init code of the 5,805-byte `SLH-DSA-SHAKE-192f` verifier returns it, after 1,174 gas
+of its init frame. -/
 theorem fips192f_initCode_returns (hg : 1174 ≤ gas) :
     Spec fork (At (initCode fips192fCode) msg 0 [] .empty gas st ss rd)
       (Halted false fips192fCode (gas - 1174) st ss) :=
   initCode_returns_of (by rw [fips192fCode, size_fipsBytecode]; rfl) (by decide)
     initCodeGas_5805 hg
 
-/-- The constructor deploys the 5,803-byte `SLH-DSA-SHAKE-256s` verifier for 1,174 gas. -/
+/-- The init code of the 5,803-byte `SLH-DSA-SHAKE-256s` verifier returns it, after 1,174 gas
+of its init frame. -/
 theorem fips256s_initCode_returns (hg : 1174 ≤ gas) :
     Spec fork (At (initCode fips256sCode) msg 0 [] .empty gas st ss rd)
       (Halted false fips256sCode (gas - 1174) st ss) :=
   initCode_returns_of (by rw [fips256sCode, size_fipsBytecode]; rfl) (by decide)
     initCodeGas_5803 hg
 
-/-- The constructor deploys the 5,804-byte `SLH-DSA-SHAKE-256f` verifier for 1,174 gas. -/
+/-- The init code of the 5,804-byte `SLH-DSA-SHAKE-256f` verifier returns it, after 1,174 gas
+of its init frame. -/
 theorem fips256f_initCode_returns (hg : 1174 ≤ gas) :
     Spec fork (At (initCode fips256fCode) msg 0 [] .empty gas st ss rd)
       (Halted false fips256fCode (gas - 1174) st ss) :=
   initCode_returns_of (by rw [fips256fCode, size_fipsBytecode]; rfl) (by decide)
     initCodeGas_5804 hg
 
-/-- The constructor deploys the 4,562-byte `SHAKE256` contract for 915 gas. -/
+/-- The init code of the 4,562-byte `SHAKE256` contract returns it, after 915 gas
+of its init frame. -/
 theorem xof_initCode_returns (hg : 915 ≤ gas) :
     Spec fork (At (initCode xofBytecode) msg 0 [] .empty gas st ss rd)
       (Halted false xofBytecode (gas - 915) st ss) :=

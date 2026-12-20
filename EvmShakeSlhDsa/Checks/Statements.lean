@@ -8,6 +8,8 @@ import EvmShakeSlhDsa.SlhDsa.Proofs.FipsEndToEnd
 import EvmShakeSlhDsa.SlhDsa.Proofs.Start
 import EvmShakeSlhDsa.SlhDsa.Proofs.Calls
 import EvmShakeSlhDsa.SlhDsa.Proofs.Constructor
+import EvmShakeSlhDsa.Checks.Bytecode
+import Batteries.Tactic.OpenPrivate
 
 /-!
 # The statements that the proofs are about
@@ -15,6 +17,10 @@ import EvmShakeSlhDsa.SlhDsa.Proofs.Constructor
 - A check, not an assumption: this file adds no axiom and no declaration.
 - It fails to build if a theorem or a definition of its statement is not the one written here.
 -/
+
+-- `ShakeReloc` is private to its module; opening it lets this file print its definition.
+open private EvmShakeSlhDsa.Shake256.Proofs.ShakeReloc
+  from EvmShakeSlhDsa.Shake256.Proofs.Relocated
 
 /-! ## The end-to-end theorems of the verifiers -/
 
@@ -961,6 +967,114 @@ info: @EvmShakeSlhDsa.xof_initCode_returns : ∀ {fork : EthLib.Base.Fork} {msg 
 #guard_msgs (whitespace := lax) in
 #check @EvmShakeSlhDsa.xof_initCode_returns
 
+/-! ## The theorems the verifiers are built from -/
+
+/--
+info: @EvmShakeSlhDsa.Shake256.Proofs.perm_spec : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.dencun ≤ fork →
+    ∀ {code mem rd : ByteArray} {msg : EthLib.Execution.Evm.Message fork} {st : EthLib.Execution.State.TransactionState}
+      {ss : EthLib.Execution.Evm.Substate} {o gas : ℕ} {A : EthLib.Cryptography.Hash.Keccak.State}
+      {ret : EthLib.Base.U256} {rest : List EthLib.Base.U256},
+      EvmShakeSlhDsa.Shake256.Proofs.HasPerm code o →
+        EthLib.Execution.Evm.isValidJumpDest (EthLib.Execution.Evm.validJumpDestinations code) (BitVec.toNat ret) =
+            true →
+          EvmShakeSlhDsa.Shake256.Proofs.StateMem mem 0 A →
+            1632 ≤ mem.size →
+              rest.length + 20 ≤ EthLib.Execution.Evm.STACK_LIMIT →
+                52285 ≤ gas →
+                  EthLib.Execution.Evm.Logic.Hoare fork
+                    (EthLib.Execution.Evm.Logic.At code msg o (ret :: rest) mem gas st ss rd) fun evm =>
+                    ∃ mem',
+                      (mem'.size = mem.size ∧
+                          EvmShakeSlhDsa.Shake256.Proofs.StateMem mem' 0 (EthLib.Cryptography.Hash.Keccak.keccakF A) ∧
+                            ∀ (s : ℕ) (bs : ByteArray),
+                              1632 ≤ s →
+                                EthLib.Execution.Evm.Logic.Holds mem s bs →
+                                  EthLib.Execution.Evm.Logic.Holds mem' s bs) ∧
+                        EthLib.Execution.Evm.Logic.At code msg (BitVec.toNat ret) rest mem' (gas - 52285) st ss rd evm
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.Shake256.Proofs.perm_spec
+
+/--
+info: @EvmShakeSlhDsa.Shake256.Proofs.relocated_shake_subroutine_spec : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.dencun ≤ fork →
+    ∀ {code mem rd : ByteArray} {msg : EthLib.Execution.Evm.Message fork} {st : EthLib.Execution.State.TransactionState}
+      {ss : EthLib.Execution.Evm.Substate} {o gas s d n : ℕ} {m : ByteArray} {ret : EthLib.Base.U256}
+      {rest : List EthLib.Base.U256},
+      o + 4298 < 65536 →
+        EvmShakeSlhDsa.Shake256.Proofs.ShakeReloc code o →
+          EthLib.Execution.Evm.Logic.Holds code (o + 3140) (EvmShakeSlhDsa.Shake256.Proofs.permBytesAt (o + 3140)) →
+            msg.data.size < 2 ^ 256 →
+              EvmShakeSlhDsa.Shake256.Proofs.Dest code (BitVec.toNat ret) →
+                1920 ≤ s →
+                  1920 ≤ d →
+                    s + m.size < 2 ^ 256 →
+                      d + n < 2 ^ 256 →
+                        EthLib.Execution.Evm.Logic.Holds mem s m →
+                          d + n ≤ mem.size →
+                            mem.size % 32 = 0 →
+                              rest.length + 21 ≤ EthLib.Execution.Evm.STACK_LIMIT →
+                                110 + EvmShakeSlhDsa.Shake256.Proofs.absorbCost m.size +
+                                        EvmShakeSlhDsa.Shake256.Proofs.squeezeCost n +
+                                      9 ≤
+                                    gas →
+                                  EthLib.Execution.Evm.Logic.Hoare fork
+                                    (EthLib.Execution.Evm.Logic.At code msg o
+                                      (EvmShakeSlhDsa.Shake256.Proofs.W s ::
+                                        EvmShakeSlhDsa.Shake256.Proofs.W m.size ::
+                                          EvmShakeSlhDsa.Shake256.Proofs.W d ::
+                                            EvmShakeSlhDsa.Shake256.Proofs.W n :: ret :: rest)
+                                      mem gas st ss rd)
+                                    fun e =>
+                                    ∃ b,
+                                      EthLib.Execution.Evm.Logic.At code msg (BitVec.toNat ret) rest b
+                                          (gas -
+                                            (110 + EvmShakeSlhDsa.Shake256.Proofs.absorbCost m.size +
+                                                EvmShakeSlhDsa.Shake256.Proofs.squeezeCost n +
+                                              9))
+                                          st ss rd e ∧
+                                        b.size = mem.size ∧
+                                          EthLib.Execution.Evm.Logic.Holds b d
+                                              (EthLib.Cryptography.Hash.Keccak.shake256 m n) ∧
+                                            EvmShakeSlhDsa.Shake256.Proofs.Preserved mem b d n
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.Shake256.Proofs.relocated_shake_subroutine_spec
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.verifyData_encode : ∀ (v : EthLib.Cryptography.SlhDsa.Profile)
+  (pk message sig : EthLib.Cryptography.SlhDsa.Bytes),
+  List.length pk = 2 * (EthLib.Cryptography.SlhDsa.plan v).n →
+    List.length sig = (EthLib.Cryptography.SlhDsa.plan v).sigBytes →
+      EvmShakeSlhDsa.SlhDsa.Proofs.verifyData v (pk ++ sig ++ message) =
+        EthLib.Cryptography.SlhDsa.verify v pk message sig
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.verifyData_encode
+
+/--
+info: @EvmShakeSlhDsa.SlhDsa.Proofs.wrong_length_verify_spec : ∀ {fork : EthLib.Base.Fork}
+  {msg : EthLib.Execution.Evm.Message fork} {st : EthLib.Execution.State.TransactionState}
+  {ss : EthLib.Execution.Evm.Substate} {code rd : ByteArray} {gas : ℕ} {v : EthLib.Cryptography.SlhDsa.Profile}
+  {dst : ℕ},
+  EthLib.Base.Fork.dencun ≤ fork →
+    EvmShakeSlhDsa.SlhDsa.Proofs.CheckAt code (EthLib.Cryptography.SlhDsa.plan v) dst →
+      EvmShakeSlhDsa.SlhDsa.Proofs.RejectAt code dst →
+        dst < 2 ^ 256 →
+          msg.data.size < 2 ^ 256 →
+            EvmShakeSlhDsa.SlhDsa.Proofs.badLength (EthLib.Cryptography.SlhDsa.plan v) msg.data.size →
+              EvmShakeSlhDsa.SlhDsa.Proofs.badGas (EthLib.Cryptography.SlhDsa.plan v) ≤ gas →
+                EthLib.Execution.Evm.Logic.Spec fork
+                  (EthLib.Execution.Evm.Logic.At code msg 0 [] ByteArray.empty gas st ss rd)
+                  (EthLib.Execution.Evm.Logic.Halted false
+                    (EthLib.Execution.Evm.wordBytes
+                      (if EvmShakeSlhDsa.SlhDsa.Proofs.verifyData v msg.data.toList = true then 1 else 0))
+                    (gas - EvmShakeSlhDsa.SlhDsa.Proofs.badGas (EthLib.Cryptography.SlhDsa.plan v)) st ss)
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.wrong_length_verify_spec
+
 /-! ## The definitions of the answers -/
 
 /--
@@ -1132,6 +1246,345 @@ fun data => BitVec.toNat (EthLib.Execution.Evm.loadWord data 0 32)
 -/
 #guard_msgs (whitespace := lax) in
 #print EvmShakeSlhDsa.Shake256.Proofs.requested
+
+/-! ## The definitions in the statements of `perm_spec`, `relocated_shake_subroutine_spec` and
+`wrong_length_verify_spec` -/
+
+/--
+info: structure EvmShakeSlhDsa.Shake256.Proofs.HasPerm (code : ByteArray) (o : ℕ) : Prop
+number of parameters: 2
+fields:
+  EvmShakeSlhDsa.Shake256.Proofs.HasPerm.lt_u16 : o + 1158 < 65536
+  EvmShakeSlhDsa.Shake256.Proofs.HasPerm.holds : EthLib.Execution.Evm.Logic.Holds code o
+      (EvmShakeSlhDsa.Shake256.Proofs.permBytesAt o)
+  EvmShakeSlhDsa.Shake256.Proofs.HasPerm.valid_perm : EthLib.Execution.Evm.isValidJumpDest
+        (EthLib.Execution.Evm.validJumpDestinations code) o =
+      true
+  EvmShakeSlhDsa.Shake256.Proofs.HasPerm.valid_round : EthLib.Execution.Evm.isValidJumpDest
+        (EthLib.Execution.Evm.validJumpDestinations code) (o + 2) =
+      true
+constructor:
+  EvmShakeSlhDsa.Shake256.Proofs.HasPerm.mk {code : ByteArray} {o : ℕ} (lt_u16 : o + 1158 < 65536)
+    (holds : EthLib.Execution.Evm.Logic.Holds code o (EvmShakeSlhDsa.Shake256.Proofs.permBytesAt o))
+    (valid_perm : EthLib.Execution.Evm.isValidJumpDest (EthLib.Execution.Evm.validJumpDestinations code) o = true)
+    (valid_round :
+      EthLib.Execution.Evm.isValidJumpDest (EthLib.Execution.Evm.validJumpDestinations code) (o + 2) = true) :
+    EvmShakeSlhDsa.Shake256.Proofs.HasPerm code o
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.HasPerm
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.StateMem : ByteArray → ℕ → EthLib.Cryptography.Hash.Keccak.State → Prop :=
+fun mem base A =>
+  ∀ (i : Fin 25),
+    EthLib.Execution.Evm.Logic.Holds mem (base + 32 * ↑i)
+      (EthLib.Execution.Evm.wordBytes (EvmShakeSlhDsa.Shake256.Proofs.lane (A.get i)))
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.StateMem
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.lane : UInt64 → EthLib.Base.U256 :=
+fun x => BitVec.setWidth 256 x.toBitVec
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.lane
+
+/--
+info: @[reducible] private def EvmShakeSlhDsa.Shake256.Proofs.ShakeReloc : ByteArray → ℕ → Prop :=
+fun code o =>
+  EthLib.Execution.Evm.Logic.Relocated code o EvmShakeSlhDsa.Shake256.Proofs.shakeBlock
+    EvmShakeSlhDsa.Shake256.Proofs.shakeFixedMask EvmShakeSlhDsa.Shake256.Proofs.shakeRelocMask
+    EvmShakeSlhDsa.Shake256.Proofs.shakeDestMask
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.ShakeReloc
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.shakeBlock : ByteArray :=
+EthLib.Execution.Evm.Logic.NatCode.ofNat EvmShakeSlhDsa.Shake256.Proofs.shakePrefixNumber 3141
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.shakeBlock
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.shakePrefixNumber : ℕ :=
+EthLib.Execution.Evm.Logic.NatCode.ofWords
+  (have y :=
+    have y :=
+      have y :=
+        have y :=
+          [115341536360915083045055878387269446352059834298844476006220630396621738153495,
+            58072729325135560724630510068247505157184242594811454666004344698422591357009,
+            58078022991438968658106878280469104222269211309687690553820694653727676563200,
+            452306550072352587119688115124629207707093118031147146441386571713016991840,
+            14524173047112996777284868059236509344997694267139384226876666322398776198752,
+            43887158147491229676657582647616850546100227475757163776190798675443877695765,
+            43896006348348735051210863990105605624851389231730298062949869640430594512475];
+        43877219636335128061190813673859807466142309262762417747990025107149319182208 ::
+          46135903653852135648697483970072691880293590099063992938429959779295166404192 ::
+            14522712468424031251591437025281760652212594707708677556587382309064303247104 ::
+              115379309810389743077857298761597866060136314348064754966062067308376305441680 ::
+                43450499015841886248401443285899112676872286247683115314650215345089853521686 ::
+                  10574138709069090938441104051886740500841822387541246699185940873074499321600 :: y;
+      have y :=
+        115790476820207258969729390569250303674336761021594849655064929190458557923072 ::
+          115341536360915199596455735161843706644614290325676758141093285577503660834582 ::
+            43450493256530318500967138537556386915294717141969650929736720243912764843007 ::
+              115792082931150658832039118605465244964170642565389348684449756748747881078792 ::
+                12846738133112329820774435124712942804733019621356751478839313675882139156480 ::
+                  115790474862270930723617703192238240718863321071160071718660226277908278591570 :: y;
+      452306550072352587119688115124629207707093118031147146441386571713016991840 ::
+        14524173047112996777284868059236503769812021589919671380417379217307474485256 ::
+          12467535675396259369253714498293848841584042202544080857999198382606989139045 ::
+            115790322417210987830411153780847092606584848746307192158796628639007494946843 ::
+              43886109109283204522876562013089134001157786947136263942732636983553553399552 ::
+                115378809225939055211976806481685085125821564101741639839489244955507545079807 :: y;
+    have y :=
+      have y :=
+        10120721586056756460837802025860437285525248485690289080838507475039883821311 ::
+          450700428946834933897880073287491664297407477922127949086179950423344943131 ::
+            65302778707770992293916497205222491576358398742577829441392743408142892662783 ::
+              9992187898164161278956893466646420454543246213789609057004354673540155768576 ::
+                115341536360915083045055878387269446352059834298844476006220630396621738153495 ::
+                  58072729325135560724630510068247505157184242594811454666004344628053847113809 ::
+                    58078022991438968658106878280469104222269211309687690553820694653727676563200 :: y;
+      452306550072352587119688115124629207707093118031147146441386571713016991840 ::
+        14524173047112996777284868059236500285319915510768985895676802806154927278107 ::
+          65302723493905122092534316328651791407225217878989470582440017733734719317503 ::
+            115339783290383051574654190681439204701875189316297362590253009568070648208225 ::
+              2940602064030042865960220648483127689292383161402814663488880072007000063766 ::
+                10630055919728822079526546375980171605486336079995616108006519399282603196415 :: y;
+    have y :=
+      115341536937283502609158199442533999977531810536001038898479570710813560168464 ::
+        12467535891075422924727863642342953139119718690292472884791982467272646066175 ::
+          115378808372710132789212788833607377450824899333597250134436099897679022941951 ::
+            450552876409824543144749524950271274812733727729861234399299337486803664662 ::
+              10630042116341437716667043614328396038212476132439626670209096784242481848401 ::
+                58078022991438968658106878280469104222269211309687690553820694653727676563200 :: y;
+    43450493256530318500967138537556386915294717141969650929736720243912764843007 ::
+      115792082931150764720077665374368290596482361566712175495094095628676603381344 ::
+        39522650312822112889154359529633841256506666002618387197080027559498623705169 ::
+          9670038595046120030893981123651126717928986892532130746919028315712091259135 ::
+            9992406324768301255461282095965289626474320307515968847562786592083482247167 ::
+              115379310457428463240122808512661238046364731789937584920856164439993536806656 :: y;
+  have y :=
+    have y :=
+      have y :=
+        735576937980642177235235112454622856025619237196640758297112094975272746752 ::
+          115341536929645190068144620943811467128701636055559047884149636433128732459107 ::
+            115792089212712662877543552123030567801936687955095022331484771704443880527953 ::
+              43761464811048662872594481361414500580324566647983779495750709262746150994021 ::
+                115790322417210988285886410461130428174890614130685224252853718700336505839648 ::
+                  12467536322433746853136358194119142365921840714020630242336418734166539435776 ::
+                    115341536360915199596455735161843706644614290325676758141093285577503660834582 :: y;
+      12841444466808921430660954442348926887099681255880487606420791967036446146304 ::
+        115379309810389743077857298761597866060136314348064754966062067308376305441680 ::
+          43450499015841886248401443285899112676872286247683115314650215345089853521686 ::
+            10574590043858474933312612119569418154358126889560497108399042295527542329440 ::
+              3668685359498601145348993418727407053245675378697192436697265569293699907328 ::
+                452306542430745823139131653094680627808059847934219030151016509179482413153 :: y;
+    have y :=
+      10630042116341437716667043614328396038212476132439626671408490953129586610785 ::
+        3025403824741248921225755488037749045235218877357494005690088634093404225302 ::
+          10630055919728822079526546375980171605486336079995616108006519399282603196415 ::
+            10120721586056756460837802025860437285611840097295459676511369984241626520704 ::
+              46586463431902962258274758688038475682360058078056584727527078341404606267392 ::
+                115790476818522262302640157471905077173015838215973669488994962358532349911072 :: y;
+    10120611158115182100857534409096446717528259296039304921085170189132818816099 ::
+      115792089212682736498444687055784821168499706971642508688061155854526660894728 ::
+        12467535675396259369253714498293848841584042202544080857999198382606989139045 ::
+          115790322417210987830411153780847092606584848746307192158796628639007494963456 ::
+            36680414561188732792192407810808044803258329544114326942143791400913171408639 ::
+              450552876409824543144749524950271274812733727729861234399299337486803664662 :: y;
+  have y :=
+    have y :=
+      46586463431902962258267811683251938120093452429392585478051948804259994140927 ::
+        115378809225728432235530839997573121445164104478634529915333996178533609656929 ::
+          2968864718668340622679089968013975652728739392657474199030197235652040392470 ::
+            10630055919728822079526546375980171605486336079995616108006519399282603196415 ::
+              10120721586056756460837802025860437285525527396252614683088667819105125951231 ::
+                450552876409824998423655215475951979080524571584674836488645646787123675135 :: y;
+    12891627037641767345773806478608322359819643679482904233041535339356622290943 ::
+      1766822461220127293436281699705582842605832492309168540786666295753972624 ::
+        43478768514958858427500388254116866219613049394716398841661601474709484011264 ::
+          115379309810389743077857298761597866060136314348064754966062067308376305441680 ::
+            43450499015841886248401443285899112676872286247683115314650215345089853521686 ::
+              10573698445489114374185214907275731329959117465946808933445029479107224668188 :: y;
+  have y :=
+    45231284858230414378617256912454018276555382708911207955090490541997280987163 ::
+      65302723493905122092534316328651791407225217878989470582440017733734719317503 ::
+        115339783290383051574654190681439204701875189316297362590253009568070637736216 ::
+          43479141129059823769138659305415588330542733258292028932399803399925963751168 ::
+            115341536929645190068144620943811467128701636055559047884149636433128732459107 ::
+              115792089212712662877543552123030567801936687955035157265974195726169146482880 :: y;
+  392469872722 ::
+    43886937318847287652874861377677663669609529198453246716030929969138864971912 ::
+      43886716436003883808885658149934114508047214688141231642674329610815424323678 ::
+        43477475384520439266484589393365048979947169458425569425015338310600400601190 ::
+          115341536360906404914097753251683173650636432087148158222258486592439981179135 ::
+            115379310026069316465279135592283253708208493550915559121026441766433519050780 :: y)
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.shakePrefixNumber
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.shakeFixedMask : ℕ :=
+3429365761131590974157239446808904894469851656513089642605336185895386535600667002751820375354083000944323799018467923218839156326330356282657797571709543421612332235135303331739114477134474132012141246347207973831604001806684495262589442619572008985235444237507171310572564944396161991293349923878698972649556894458801684466551892016713712202414187035361636884187286125023038612807246787829878657514712979732386577985879773404718893256740914554197076299343515300994486860998702736614901297963899062229898450790462599431499044080102456131587487703877807551192433070068817665622550249307580816904811577652587892012156093670618834575666999422194548969884103154371563984786557251488697500622585130975895167739738513089108307544603820593626497968826665056694073307463403485458408349871569551478788462757735814466575914503725230083786145816403800664984023903342841514227031556717339106994095551546700934573390638322005583756291011875235020242837045247
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.shakeFixedMask
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.shakeRelocMask : ℕ :=
+3386295018862497260796461549621480198157715997025808685991975768434801656496555753268567933460445834690314741076475625595382769539964437979132125128416542593265167186978650546278139515447308381586932466323527423790275435903428090802755715690376976953967258375958987210102656743366658987169754721108284368661083980503601616807617381067300829030204062576008613175408943179105703017381217985120771099713406457304641127478489295326214333580944080297637919259551782507578313677454120611076770269581607921497574233211051710747336472762387251898695647947353068858392041635367608701590556692900645282116951746120791625369695781789812488919227879817727963843650816408563906364688706551066990699897975301921327733063355597512851900748786010068441982179121366440851362768636989480951039715142107208589754091277160540354867994694382747570341458214071407643996924997707652657317924895729399683660977731410320681360326063317318437812303534199425030160384
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.shakeRelocMask
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.shakeDestMask : ℕ :=
+2143420262851069173144701271576550399382231961848163264147161370235548976434533606928642462095183028323807811517506001970671242151601042933752252058378910948142696292298516869997919288877806243225159032999176063107940832342866774833396302980760345146935631895694802139792011661857561372301071525134485271253438521296225484153540851939208061722294009142663561714632802434455545418204412459273377821927008704282326551836183769942870809469915022522847163472064681934141069220286146660487881005435023079983034579986387304984317093016180333517729265532648082914328190314831102225411983298641769692877292822807009482404389047890066693923142816235079416207282184878544988335382139536395250531308749000505066395586163479709007747087990991067158464590931512786987002649661296340880844165823340986339436279680359170564848366622886739425109733482809954562843507610468626526786799584026338418974950116732741119999336841860931860241633622316158006435015294977
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.shakeDestMask
+
+/--
+info: @[reducible] def EvmShakeSlhDsa.Shake256.Proofs.Dest : ByteArray → ℕ → Prop :=
+fun c p => EthLib.Execution.Evm.isValidJumpDest (EthLib.Execution.Evm.validJumpDestinations c) p = true
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.Dest
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.Preserved : ByteArray → ByteArray → ℕ → ℕ → Prop :=
+fun m b d n =>
+  ∀ (s : ℕ) (v : ByteArray),
+    1920 ≤ s →
+      s + v.size ≤ d ∨ d + n ≤ s → EthLib.Execution.Evm.Logic.Holds m s v → EthLib.Execution.Evm.Logic.Holds b s v
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.Preserved
+
+/--
+info: @[reducible] def EvmShakeSlhDsa.Shake256.Proofs.W : ℕ → BitVec 256 :=
+BitVec.ofNat 256
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.W
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.absorbCost : ℕ → ℕ :=
+fun n => 54580 * (n / 136) + 54573 + 3 * EthLib.Execution.Evm.wordCount (n % 136)
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.absorbCost
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.squeezeCost : ℕ → ℕ :=
+fun n =>
+  if n = 0 then 23
+  else
+    have j := (n - 1) / 136;
+    54435 * j + EvmShakeSlhDsa.Shake256.Proofs.passCost (n - 136 * j)
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.squeezeCost
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.passCost : ℕ → ℕ :=
+fun n => 2036 + EvmShakeSlhDsa.Shake256.Proofs.takeCost n + EvmShakeSlhDsa.Shake256.Proofs.moreCost n
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.passCost
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.takeCost : ℕ → ℕ :=
+fun n => if n < 136 then 19 + 3 * EthLib.Execution.Evm.wordCount n else 30
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.takeCost
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.moreCost : ℕ → ℕ :=
+fun n => if n < 136 then 0 else if n = 136 then 58 else 52369
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.moreCost
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.CheckAt : ByteArray → EthLib.Cryptography.SlhDsa.Plan → ℕ → Prop :=
+fun code p dst =>
+  EvmShakeSlhDsa.SlhDsa.Proofs.PushAt code 0 2 (EvmShakeSlhDsa.SlhDsa.Proofs.requiredBytes p) ∧
+    EthLib.Execution.Evm.Logic.ByteAt code 3 54 ∧
+      if p.plusC = true then
+        EthLib.Execution.Evm.Logic.ByteAt code 4 20 ∧
+          EthLib.Execution.Evm.Logic.ByteAt code 5 21 ∧ EvmShakeSlhDsa.SlhDsa.Proofs.JumpIfAt code 6 dst
+      else EthLib.Execution.Evm.Logic.ByteAt code 4 16 ∧ EvmShakeSlhDsa.SlhDsa.Proofs.JumpIfAt code 5 dst
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.CheckAt
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.RejectAt : ByteArray → ℕ → Prop :=
+fun code o =>
+  EthLib.Execution.Evm.isValidJumpDest (EthLib.Execution.Evm.validJumpDestinations code) o = true ∧
+    EthLib.Execution.Evm.Logic.ByteAt code o 91 ∧
+      EthLib.Execution.Evm.Logic.ByteAt code (o + 1) 95 ∧ EvmShakeSlhDsa.SlhDsa.Proofs.RetAt code (o + 2)
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.RejectAt
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.PushAt : ByteArray → ℕ → Fin 33 → ℕ → Prop :=
+fun code pc k x =>
+  EthLib.Execution.Evm.Logic.ByteAt code pc (95 + (↑k).toUInt8) ∧
+    EthLib.Execution.Evm.pushData code pc ↑k = EvmShakeSlhDsa.SlhDsa.Proofs.w256 x
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.PushAt
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.JumpIfAt : ByteArray → ℕ → ℕ → Prop :=
+fun code o dst => EvmShakeSlhDsa.SlhDsa.Proofs.PushAt code o 2 dst ∧ EthLib.Execution.Evm.Logic.ByteAt code (o + 3) 87
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.JumpIfAt
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.RetAt : ByteArray → ℕ → Prop :=
+fun code o =>
+  EthLib.Execution.Evm.Logic.ByteAt code o 95 ∧
+    EthLib.Execution.Evm.Logic.ByteAt code (o + 1) 82 ∧
+      EvmShakeSlhDsa.SlhDsa.Proofs.PushAt code (o + 2) 1 32 ∧
+        EthLib.Execution.Evm.Logic.ByteAt code (o + 4) 95 ∧ EthLib.Execution.Evm.Logic.ByteAt code (o + 5) 243
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.RetAt
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.badLength : EthLib.Cryptography.SlhDsa.Plan → ℕ → Prop :=
+fun p n =>
+  if p.plusC = true then n ≠ EvmShakeSlhDsa.SlhDsa.Proofs.requiredBytes p
+  else n < EvmShakeSlhDsa.SlhDsa.Proofs.requiredBytes p
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.badLength
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.badGas : EthLib.Cryptography.SlhDsa.Plan → ℕ :=
+fun p => if p.plusC = true then 40 else 37
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.badGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.requiredBytes : EthLib.Cryptography.SlhDsa.Plan → ℕ :=
+fun p => 2 * p.n + p.sigBytes + if p.plusC = true then 40 else 0
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.requiredBytes
 
 /-! ## The codes -/
 
@@ -1488,6 +1941,250 @@ fun size => 18 + 6 * EthLib.Execution.Evm.wordCount size + EthLib.Execution.Evm.
 -/
 #guard_msgs (whitespace := lax) in
 #print EvmShakeSlhDsa.initCodeGas
+
+/-! ## The gas bounds at a 32-byte message and the definitions under `verifierGas` -/
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips128sGas_7920 : EvmShakeSlhDsa.SlhDsa.Proofs.fips128sGas 7920 = 225635699
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips128sGas_7920
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips128fGas_17152 : EvmShakeSlhDsa.SlhDsa.Proofs.fips128fGas 17152 = 681773161
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips128fGas_17152
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips192sGas_16304 : EvmShakeSlhDsa.SlhDsa.Proofs.fips192sGas 16304 = 327556665
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips192sGas_16304
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips192fGas_35744 : EvmShakeSlhDsa.SlhDsa.Proofs.fips192fGas 35744 = 992703228
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips192fGas_35744
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips256sGas_29888 : EvmShakeSlhDsa.SlhDsa.Proofs.fips256sGas 29888 = 488681452
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips256sGas_29888
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips256fGas_49952 : EvmShakeSlhDsa.SlhDsa.Proofs.fips256fGas 49952 = 1014244651
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips256fGas_49952
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum.eq_1 : ∀ (f : ℕ → ℕ), EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum f 0 = 0
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum.eq_1
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum.eq_2 : ∀ (f : ℕ → ℕ) (k : ℕ),
+  EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum f k.succ = EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum f k + f k
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum.eq_2
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.startGas : EthLib.Cryptography.SlhDsa.Plan → (ℕ → ℕ → ℕ) → ℕ → ℕ :=
+fun p cost n =>
+  (if p.plusC = true then 24 else 21) + EvmShakeSlhDsa.SlhDsa.Proofs.bufferGas p n +
+      EvmShakeSlhDsa.SlhDsa.Proofs.msgHashGas p cost n +
+    65
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.startGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.bufferGas : EthLib.Cryptography.SlhDsa.Plan → ℕ → ℕ :=
+fun p n =>
+  9 + EvmShakeSlhDsa.SlhDsa.Proofs.copyCost 0 9216 p.n +
+          (8 +
+            EvmShakeSlhDsa.SlhDsa.Proofs.copyCost (EthLib.Execution.Evm.ceil32 (9216 + p.n)) (9216 + p.n) (2 * p.n)) +
+        EvmShakeSlhDsa.SlhDsa.Proofs.frameGas (9216 + 3 * p.n) p.frame +
+      14 +
+    EvmShakeSlhDsa.SlhDsa.Proofs.copyCost
+      (EthLib.Execution.Evm.ceil32 (9216 + EvmShakeSlhDsa.SlhDsa.Proofs.headerSize p))
+      (9216 + EvmShakeSlhDsa.SlhDsa.Proofs.headerSize p) n
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.bufferGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.msgHashGas : EthLib.Cryptography.SlhDsa.Plan → (ℕ → ℕ → ℕ) → ℕ → ℕ :=
+fun p cost n =>
+  if p.plusC = true then 12 + EthLib.Execution.Evm.keccak256Cost (EvmShakeSlhDsa.SlhDsa.Proofs.w256 120)
+  else 38 + cost (EvmShakeSlhDsa.SlhDsa.Proofs.headerSize p + n) p.mb
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.msgHashGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.fixedSize : EthLib.Cryptography.SlhDsa.Plan → ℕ :=
+fun p => 2 * p.n + p.sigBytes
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.fixedSize
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.headerSize : EthLib.Cryptography.SlhDsa.Plan → ℕ :=
+fun p => 3 * p.n + p.frame.length
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.headerSize
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.forsGas : EthLib.Cryptography.SlhDsa.Plan → (ℕ → ℕ → ℕ) → ℕ :=
+fun p cost =>
+  18 + p.k * (EvmShakeSlhDsa.SlhDsa.Proofs.treeGas p cost + 75) +
+    EvmShakeSlhDsa.SlhDsa.Proofs.compressGas p cost 4 (p.k * p.n)
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.forsGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.treeGas : EthLib.Cryptography.SlhDsa.Plan → (ℕ → ℕ → ℕ) → ℕ :=
+fun p cost =>
+  78 + EvmShakeSlhDsa.SlhDsa.Proofs.addrGas 3 0 2176 + 36 + EvmShakeSlhDsa.SlhDsa.Proofs.thGas p cost p.n + 1 + 14 + 9 +
+      p.a * EvmShakeSlhDsa.SlhDsa.Proofs.climbGas p cost 3 +
+    1
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.treeGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.compressGas : EthLib.Cryptography.SlhDsa.Plan → (ℕ → ℕ → ℕ) → ℕ → ℕ → ℕ :=
+fun p cost t len =>
+  EvmShakeSlhDsa.SlhDsa.Proofs.addrGas t 0 0 + (12 + 3 * EthLib.Execution.Evm.wordCount len) +
+      EvmShakeSlhDsa.SlhDsa.Proofs.thGas p cost len +
+    9
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.compressGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.prepGas : EthLib.Cryptography.SlhDsa.Plan → (ℕ → ℕ → ℕ) → ℕ :=
+fun p cost => if p.plusC = true then EvmShakeSlhDsa.SlhDsa.Proofs.encodeGas cost + 4592 else 55 + 226 * p.n
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.prepGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.encodeGas : (ℕ → ℕ → ℕ) → ℕ :=
+fun cost =>
+  EvmShakeSlhDsa.SlhDsa.Proofs.addrGas 7 0 0 + 15 + 36 +
+      EvmShakeSlhDsa.SlhDsa.Proofs.thGas
+        (EthLib.Cryptography.SlhDsa.plan EthLib.Cryptography.SlhDsa.Profile.leanSphincs) cost 24 +
+    1
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.encodeGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.layerHeight : EthLib.Cryptography.SlhDsa.Plan → ℕ → ℕ :=
+fun p l => if p.plusC = true then if l < 2 then 5 else 20 else p.leafBits
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.layerHeight
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.thGas : EthLib.Cryptography.SlhDsa.Plan → (ℕ → ℕ → ℕ) → ℕ → ℕ :=
+fun p cost len =>
+  have n := p.n + p.aw + len;
+  17 +
+    if p.plusC = true then 24 + EthLib.Execution.Evm.keccak256Cost (EvmShakeSlhDsa.SlhDsa.Proofs.w256 n)
+    else 48 + cost n p.n
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.thGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.frameGas : ℕ → EthLib.Cryptography.SlhDsa.Bytes → ℕ :=
+fun a x => List.brecOn (motive := fun x => ℕ → ℕ) x EvmShakeSlhDsa.SlhDsa.Proofs.frameGas._f a
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.frameGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.copyCost : ℕ → ℕ → ℕ → ℕ :=
+fun old a n =>
+  3 + 3 * EthLib.Execution.Evm.wordCount n +
+    (EthLib.Execution.Evm.extendMemory old
+        [(EvmShakeSlhDsa.SlhDsa.Proofs.w256 a, EvmShakeSlhDsa.SlhDsa.Proofs.w256 n)]).cost
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.copyCost
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.addrGas : ℕ → ℕ → ℕ → ℕ :=
+fun t r s =>
+  27 + EvmShakeSlhDsa.SlhDsa.Proofs.tagGas t + 3 + EvmShakeSlhDsa.SlhDsa.Proofs.keyGas t +
+          EvmShakeSlhDsa.SlhDsa.Proofs.opGas r +
+        9 +
+      EvmShakeSlhDsa.SlhDsa.Proofs.opGas s +
+    23
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.addrGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.tagGas : ℕ → ℕ :=
+fun t => if t = 0 then 2 else 3
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.tagGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.keyGas : ℕ → ℕ :=
+fun t => if t = 2 then 0 else 15
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.keyGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.opGas : ℕ → ℕ :=
+fun r => if r = 0 then 2 else 6
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.opGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.byteGas : ℕ → UInt8 → ℕ :=
+fun a v =>
+  (if v = 0 then 8 else 9) +
+    (EthLib.Execution.Evm.extendMemory (EthLib.Execution.Evm.ceil32 a) [(EvmShakeSlhDsa.SlhDsa.Proofs.w256 a, 1)]).cost
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.byteGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.finishGas : ℕ → ℕ :=
+fun n => 26 + 2 * EvmShakeSlhDsa.SlhDsa.Proofs.shrGas n
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.finishGas
+
+/--
+info: def EvmShakeSlhDsa.SlhDsa.Proofs.shrGas : ℕ → ℕ :=
+fun n => if n = 32 then 5 else 6
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.shrGas
+
+/--
+info: @[reducible] def EvmShakeSlhDsa.SlhDsa.Proofs.w256 : ℕ → EthLib.Base.U256 :=
+fun n => BitVec.ofNat 256 n
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.SlhDsa.Proofs.w256
 
 /-! ## The bytes of the codes -/
 
@@ -2831,3 +3528,310 @@ fun o =>
 -/
 #guard_msgs (whitespace := lax) in
 #print EvmShakeSlhDsa.Shake256.Proofs.loopStepCode
+
+/-! ## The assembly under `permBytesAt` -/
+
+/--
+info: inductive EvmShakeSlhDsa.Asm.Piece : Type
+number of parameters: 0
+constructors:
+EvmShakeSlhDsa.Asm.Piece.bytes : List UInt8 → EvmShakeSlhDsa.Asm.Piece
+EvmShakeSlhDsa.Asm.Piece.mark : String → EvmShakeSlhDsa.Asm.Piece
+EvmShakeSlhDsa.Asm.Piece.addr : String → EvmShakeSlhDsa.Asm.Piece
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.Piece
+
+/--
+info: @[reducible] def EvmShakeSlhDsa.Asm.Code : Type :=
+List EvmShakeSlhDsa.Asm.Piece
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.Code
+
+/--
+info: def EvmShakeSlhDsa.Asm.raw : List UInt8 → EvmShakeSlhDsa.Asm.Code :=
+fun b => [EvmShakeSlhDsa.Asm.Piece.bytes b]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.raw
+
+/--
+info: def EvmShakeSlhDsa.Asm.be : ℕ → ℕ → List UInt8 :=
+fun n x => List.map (fun i => (x >>> (8 * i)).toUInt8) (List.range n).reverse
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.be
+
+/--
+info: def EvmShakeSlhDsa.Asm.push : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun x =>
+  have n := if x = 0 then 0 else x.log2 / 8 + 1;
+  EvmShakeSlhDsa.Asm.raw ((95 + n).toUInt8 :: EvmShakeSlhDsa.Asm.be n x)
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.push
+
+/--
+info: def EvmShakeSlhDsa.Asm.dup : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun n => EvmShakeSlhDsa.Asm.raw [(127 + n).toUInt8]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.dup
+
+/--
+info: def EvmShakeSlhDsa.Asm.add : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun x => EvmShakeSlhDsa.Asm.push x ++ EvmShakeSlhDsa.Asm.raw [1]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.add
+
+/--
+info: def EvmShakeSlhDsa.Asm.shl : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun n => EvmShakeSlhDsa.Asm.push n ++ EvmShakeSlhDsa.Asm.raw [27]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.shl
+
+/--
+info: def EvmShakeSlhDsa.Asm.shr : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun n => EvmShakeSlhDsa.Asm.push n ++ EvmShakeSlhDsa.Asm.raw [28]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.shr
+
+/--
+info: def EvmShakeSlhDsa.Asm.mask : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun n => EvmShakeSlhDsa.Asm.push (2 ^ n - 1) ++ EvmShakeSlhDsa.Asm.raw [22]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.mask
+
+/--
+info: def EvmShakeSlhDsa.Asm.rd : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun a => EvmShakeSlhDsa.Asm.push a ++ EvmShakeSlhDsa.Asm.raw [81]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.rd
+
+/--
+info: def EvmShakeSlhDsa.Asm.wr : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun a => EvmShakeSlhDsa.Asm.push a ++ EvmShakeSlhDsa.Asm.raw [82]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.wr
+
+/--
+info: def EvmShakeSlhDsa.Asm.copy : ℕ → ℕ → ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun dst src n =>
+  EvmShakeSlhDsa.Asm.push n ++ EvmShakeSlhDsa.Asm.push src ++ EvmShakeSlhDsa.Asm.push dst ++ EvmShakeSlhDsa.Asm.raw [94]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.copy
+
+/--
+info: def EvmShakeSlhDsa.Asm.many : ℕ → (ℕ → EvmShakeSlhDsa.Asm.Code) → EvmShakeSlhDsa.Asm.Code :=
+fun n f => List.flatMap f (List.range n)
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Asm.many
+
+/--
+info: def EvmShakeSlhDsa.Shake256.rol : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun n =>
+  if n = 0 then []
+  else
+    EvmShakeSlhDsa.Asm.dup 1 ++ EvmShakeSlhDsa.Asm.shl n ++ EvmShakeSlhDsa.Asm.raw [144] ++
+          EvmShakeSlhDsa.Asm.shr (64 - n) ++
+        EvmShakeSlhDsa.Asm.raw [23] ++
+      EvmShakeSlhDsa.Asm.mask 64
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.rol
+
+/--
+info: def EvmShakeSlhDsa.Shake256.parity : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun x =>
+  EvmShakeSlhDsa.Asm.rd (32 * x) ++
+    EvmShakeSlhDsa.Asm.many 4 fun y => EvmShakeSlhDsa.Asm.rd (32 * (x + 5 * (y + 1))) ++ EvmShakeSlhDsa.Asm.raw [24]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.parity
+
+/--
+info: def EvmShakeSlhDsa.Shake256.delta : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun x =>
+  EvmShakeSlhDsa.Asm.dup (x + 5 - (x + 1) % 5) ++ EvmShakeSlhDsa.Shake256.rol 1 ++
+      EvmShakeSlhDsa.Asm.dup (x + 6 - (x + 4) % 5) ++
+    EvmShakeSlhDsa.Asm.raw [24]
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.delta
+
+/--
+info: def EvmShakeSlhDsa.Shake256.row : ℕ → EvmShakeSlhDsa.Asm.Code :=
+fun y =>
+  have lanes :=
+    EvmShakeSlhDsa.Asm.many 5 fun x =>
+      let col := (x + 3 * y) % 5;
+      let i := ⟨col + 5 * (x % 5), ⋯⟩;
+      EvmShakeSlhDsa.Asm.rd (32 * ↑i) ++ EvmShakeSlhDsa.Asm.dup (6 + x - col) ++ EvmShakeSlhDsa.Asm.raw [24] ++
+        EvmShakeSlhDsa.Shake256.rol EthLib.Cryptography.Hash.Keccak.RHO[i].toNat;
+  have chiRow :=
+    EvmShakeSlhDsa.Asm.many 5 fun x =>
+      EvmShakeSlhDsa.Asm.dup (5 - (x + 1) % 5) ++ EvmShakeSlhDsa.Asm.raw [25] ++
+                EvmShakeSlhDsa.Asm.dup (6 - (x + 2) % 5) ++
+              EvmShakeSlhDsa.Asm.raw [22] ++
+            EvmShakeSlhDsa.Asm.dup (6 - x) ++
+          EvmShakeSlhDsa.Asm.raw [24] ++
+        EvmShakeSlhDsa.Asm.wr (800 + 32 * (x + 5 * y));
+  lanes ++ chiRow ++ EvmShakeSlhDsa.Asm.raw (List.replicate 5 80)
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.row
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.flatBytes : EvmShakeSlhDsa.Asm.Code → ByteArray :=
+fun x => List.brecOn x EvmShakeSlhDsa.Shake256.Proofs.flatBytes._f
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.flatBytes
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.rcTableBytes : ByteArray :=
+EvmShakeSlhDsa.Shake256.Proofs.rcTableList.toByteArray
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.rcTableBytes
+
+/--
+info: def EvmShakeSlhDsa.Shake256.Proofs.rcTableList : List UInt8 :=
+List.flatMap (fun c => 103 :: EvmShakeSlhDsa.Asm.be 8 c.toNat) EthLib.Cryptography.Hash.Keccak.RC.toList
+-/
+#guard_msgs (whitespace := lax) in
+#print EvmShakeSlhDsa.Shake256.Proofs.rcTableList
+
+/-! ## The sizes and the Keccak-256 digests of the runtimes
+
+`Checks.Bytecode` proves each from the literal bytes of the runtime.
+-/
+
+/--
+info: EvmShakeSlhDsa.Shake256.Proofs.xofBytecode_size : EvmShakeSlhDsa.Shake256.Proofs.xofBytecode.size = 4562
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.Shake256.Proofs.xofBytecode_size
+
+/--
+info: EvmShakeSlhDsa.Shake256.Proofs.xofBytecode_keccak256 : (EthLib.Cryptography.Hash.Keccak.keccak256
+      EvmShakeSlhDsa.Shake256.Proofs.xofBytecode).toList =
+  [0, 82, 221, 127, 246, 52, 79, 48, 241, 233, 42, 137, 34, 170, 213, 120, 155, 146, 126, 159, 138, 104, 164, 249, 181,
+    81, 155, 32, 90, 89, 162, 190]
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.Shake256.Proofs.xofBytecode_keccak256
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.leanSphincsCode_size : EvmShakeSlhDsa.SlhDsa.Proofs.leanSphincsCode.size = 1509
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.leanSphincsCode_size
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.leanSphincsCode_keccak256 : (EthLib.Cryptography.Hash.Keccak.keccak256
+      EvmShakeSlhDsa.SlhDsa.Proofs.leanSphincsCode).toList =
+  [124, 194, 212, 72, 180, 234, 146, 155, 121, 91, 34, 181, 244, 230, 2, 123, 24, 204, 47, 208, 68, 165, 136, 8, 71, 34,
+    21, 251, 70, 48, 216, 177]
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.leanSphincsCode_keccak256
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips128sCode_size : EvmShakeSlhDsa.SlhDsa.Proofs.fips128sCode.size = 5804
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips128sCode_size
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips128sCode_keccak256 : (EthLib.Cryptography.Hash.Keccak.keccak256
+      EvmShakeSlhDsa.SlhDsa.Proofs.fips128sCode).toList =
+  [199, 10, 146, 67, 129, 232, 132, 162, 94, 120, 73, 127, 19, 61, 241, 127, 214, 240, 111, 88, 166, 37, 1, 230, 101,
+    27, 87, 129, 88, 92, 111, 236]
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips128sCode_keccak256
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips128fCode_size : EvmShakeSlhDsa.SlhDsa.Proofs.fips128fCode.size = 5805
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips128fCode_size
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips128fCode_keccak256 : (EthLib.Cryptography.Hash.Keccak.keccak256
+      EvmShakeSlhDsa.SlhDsa.Proofs.fips128fCode).toList =
+  [161, 84, 216, 212, 69, 60, 91, 6, 253, 7, 164, 72, 28, 57, 221, 19, 14, 193, 156, 187, 72, 191, 52, 218, 103, 104,
+    120, 201, 223, 2, 187, 114]
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips128fCode_keccak256
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips192sCode_size : EvmShakeSlhDsa.SlhDsa.Proofs.fips192sCode.size = 5806
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips192sCode_size
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips192sCode_keccak256 : (EthLib.Cryptography.Hash.Keccak.keccak256
+      EvmShakeSlhDsa.SlhDsa.Proofs.fips192sCode).toList =
+  [35, 83, 7, 13, 32, 57, 119, 37, 136, 133, 20, 87, 189, 34, 89, 144, 155, 243, 70, 183, 212, 81, 104, 152, 144, 200,
+    95, 117, 250, 143, 248, 249]
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips192sCode_keccak256
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips192fCode_size : EvmShakeSlhDsa.SlhDsa.Proofs.fips192fCode.size = 5805
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips192fCode_size
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips192fCode_keccak256 : (EthLib.Cryptography.Hash.Keccak.keccak256
+      EvmShakeSlhDsa.SlhDsa.Proofs.fips192fCode).toList =
+  [251, 153, 102, 114, 59, 19, 58, 235, 61, 27, 211, 124, 198, 28, 47, 189, 36, 145, 58, 167, 143, 80, 137, 148, 185,
+    77, 49, 19, 206, 248, 169, 82]
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips192fCode_keccak256
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips256sCode_size : EvmShakeSlhDsa.SlhDsa.Proofs.fips256sCode.size = 5803
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips256sCode_size
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips256sCode_keccak256 : (EthLib.Cryptography.Hash.Keccak.keccak256
+      EvmShakeSlhDsa.SlhDsa.Proofs.fips256sCode).toList =
+  [83, 0, 47, 34, 144, 112, 30, 164, 136, 45, 2, 18, 232, 137, 7, 141, 225, 83, 111, 64, 141, 16, 236, 55, 1, 117, 126,
+    96, 152, 73, 10, 124]
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips256sCode_keccak256
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips256fCode_size : EvmShakeSlhDsa.SlhDsa.Proofs.fips256fCode.size = 5804
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips256fCode_size
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.fips256fCode_keccak256 : (EthLib.Cryptography.Hash.Keccak.keccak256
+      EvmShakeSlhDsa.SlhDsa.Proofs.fips256fCode).toList =
+  [38, 78, 47, 201, 98, 87, 250, 72, 223, 187, 131, 234, 4, 69, 58, 226, 131, 241, 89, 198, 92, 246, 64, 53, 254, 119,
+    34, 3, 241, 80, 215, 10]
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.fips256fCode_keccak256

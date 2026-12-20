@@ -68,6 +68,18 @@ def fips192fGas (size : Nat) : Nat := verifierGas (plan profile192f) (messageSiz
 def fips256sGas (size : Nat) : Nat := verifierGas (plan profile256s) (messageSize (plan profile256s) size)
 def fips256fGas (size : Nat) : Nat := verifierGas (plan profile256f) (messageSize (plan profile256f) size)
 
+/-! The gas bounds on calldata with a 32-byte message.
+
+The key and the signature take 7,888, 17,120, 16,272, 35,712, 29,856 and 49,920 bytes, the size
+that each verifier checks first. -/
+
+theorem fips128sGas_7920 : fips128sGas 7920 = 225635699 := by decide +kernel
+theorem fips128fGas_17152 : fips128fGas 17152 = 681773161 := by decide +kernel
+theorem fips192sGas_16304 : fips192sGas 16304 = 327556665 := by decide +kernel
+theorem fips192fGas_35744 : fips192fGas 35744 = 992703228 := by decide +kernel
+theorem fips256sGas_29888 : fips256sGas 29888 = 488681452 := by decide +kernel
+theorem fips256fGas_49952 : fips256fGas 49952 = 1014244651 := by decide +kernel
+
 private theorem fips128s_holds_front : Holds fips128sCode 0 (fipsFront profile128s) := by
   unfold fips128sCode fips128sShakeOff fipsFront profile128s plan shake128s
   dsimp only [List.length_replicate]

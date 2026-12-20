@@ -4,3 +4,4 @@ out = "out"
 libs = ["lib"]
 evm_version = "cancun"
 gas_limit = 10000000000
+fs_permissions = [{ access = "read", path = "./bytecodes.txt" }]
