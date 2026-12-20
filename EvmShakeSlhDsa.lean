@@ -8,3 +8,5 @@ import EvmShakeSlhDsa.SlhDsa.Proofs.FipsEndToEnd
 import EvmShakeSlhDsa.SlhDsa.Proofs.Start
 import EvmShakeSlhDsa.SlhDsa.Proofs.Calls
 import EvmShakeSlhDsa.Constructor
+import EvmShakeSlhDsa.Checks.Statements
+import EvmShakeSlhDsa.Checks.Axioms
