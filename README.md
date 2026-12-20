@@ -227,11 +227,12 @@ before packing, plus leanSPHINCS's 40-byte message requirement.
 ## Reproduce
 
 Use Lean `v4.36.0`, Foundry, Python 3, and Geth `evm` 1.16.4.
-Run from the repository root. `lakefile.lean` resolves EthLib through sibling path `../EthLib`.
-The required EthLib work is merged on `ethereum/EthLib`'s `pq` branch through
-[`ethereum/EthLib#6818`](https://github.com/ethereum/EthLib/pull/6818); an arbitrary upstream checkout is insufficient.
+From the repository root, clone EthLib into `../EthLib` and check out the pinned commit (`feat/evm-fv-shake-slhdsa-pin`, parent `929732abba`; upstream `pq` / `#6818` uses a newer `Callee.lean` interface and takes `Params` directly without `Profile`):
 
 ```sh
+git clone https://github.com/lambdaclass/EthLib ../EthLib
+git -C ../EthLib checkout --detach 5717ba9731ed2d88d1cba7b189b06e85ccd2973b
+test "$(git -C ../EthLib rev-parse HEAD)" = "5717ba9731ed2d88d1cba7b189b06e85ccd2973b"
 test -f ../EthLib/EthLib/Cryptography/SlhDsa.lean
 test -f ../EthLib/EthLib/Cryptography/Proofs/Hash/Keccak/Squeeze.lean
 test -f ../EthLib/EthLib/Execution/Proofs/Evm/Logic/CallMeter.lean
