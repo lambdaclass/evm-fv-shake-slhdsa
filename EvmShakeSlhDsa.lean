@@ -7,6 +7,6 @@ import EvmShakeSlhDsa.Shake256.Proofs.Calls
 import EvmShakeSlhDsa.SlhDsa.Proofs.FipsEndToEnd
 import EvmShakeSlhDsa.SlhDsa.Proofs.Start
 import EvmShakeSlhDsa.SlhDsa.Proofs.Calls
-import EvmShakeSlhDsa.Constructor
+import EvmShakeSlhDsa.SlhDsa.Proofs.Constructor
 import EvmShakeSlhDsa.Checks.Statements
 import EvmShakeSlhDsa.Checks.Axioms
