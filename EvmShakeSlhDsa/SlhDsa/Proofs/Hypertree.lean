@@ -280,8 +280,9 @@ def LayerAt (c : ByteArray) (o : Nat) (p : Plan) (body : Nat) (q : HtLabels) : P
   ReadAt c (a+8) 0x860 ∧ WriteAt c (a+12) 0x880 ∧ CallAt c (a+16) q.xclimb ∧
   ClimbAt c q.xclimb p 2 body q.xhash ∧ AdvanceAt c (a+24) p o q.top
 
-def layerGas (p : Plan) (cost : Nat → Nat → Nat) :=
-  260 + wotsGas p cost + 32*climbGas p cost 2
+/-- The gas of layer `l`: its WOTS key, then one climb step for each level of its height. -/
+def layerGas (p : Plan) (cost : Nat → Nat → Nat) (l : Nat) :=
+  260 + wotsGas p cost + layerHeight p l*climbGas p cost 2
 
 def AtLayer (c : ByteArray) (msg : Message fork) (loop : Nat) (dst : U256) (rest : List U256)
     (gas : Nat) (st : State.TransactionState) (ss : Substate) (rd : ByteArray)
@@ -311,9 +312,9 @@ theorem layer_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
     (node : Holds mem 0x920 v.toByteArray) (lv : v.length = p.n)
     (space : 0x2400 ≤ mem.size) (ha : mem.size % 32 = 0)
     (hr : rest.length+24 ≤ STACK_LIMIT) (valid : Dest code dst.toNat)
-    (hg : layerGas p cost ≤ gas) :
+    (hg : layerGas p cost l ≤ gas) :
     Hoare fork (At code msg pc (dst :: rest) mem gas st ss rd)
-      (fun e => ∃ g, g ≤ gas ∧ gas ≤ g+layerGas p cost ∧
+      (fun e => ∃ g, g ≤ gas ∧ gas ≤ g+layerGas p cost l ∧
         AtLayer code msg pc dst rest g st ss rd p (l+1) base mem.size
           (layerStep p seed sig (v,x,layerBytes p l) (layerHeight p l,l)) e) := by
   obtain ⟨⟨a,a'⟩, depth, cw, wotsAt, read, wr, cx, climbAt, advance⟩ := h
@@ -348,7 +349,7 @@ theorem layer_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
   have node1 := keep _ _ (by decide) (.inl (by rw [List.size_toByteArray, lv]; omega)) node
   let start := pc+1+depthSize p true
   let g := gas-1-depthGas p true l-14
-  have budget : wotsGas p cost + 32*climbGas p cost 2 + 200 ≤ g := by unfold g; omega
+  have budget : wotsGas p cost + layerHeight p l*climbGas p cost 2 + 200 ≤ g := by unfold g; omega
   obtain ⟨e1, r1, he1⟩ := call_spec (gas := gas-1-depthGas p true l) cw
     (by evm_room) (by omega) e he
   obtain ⟨-, -, dest, fit1, ⟨b,b'⟩⟩ := cw
@@ -368,8 +369,6 @@ theorem layer_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
     rw [hw] at result
     obtain ⟨m2, he2, sz2, cur2, r', dep2, leafAt⟩ := result
     rw [toNat_w256 fit1] at he2
-    have paid2 : layerHeight p l*climbGas p cost 2 ≤ 32*climbGas p cost 2 :=
-      Nat.mul_le_mul_right _ small.le
     obtain ⟨e3, r3, he3⟩ := jumpdest (gas := g2) b b' (by omega) e2 he2
     obtain ⟨e4, r4, he4⟩ := read_reg (gas := g2-1) read (by decide) r'.2.2
       (by evm_room) (by omega) e3 he3
@@ -412,7 +411,7 @@ theorem layer_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
         exact ⟨run.1, small_split (by omega) pos.2.1 (height_range levels _).2, run.2⟩
       · next done => rw [ite_eq_right done]; exact run
 
-def htGas (p : Plan) (cost : Nat → Nat → Nat) := 1+p.hs.length*layerGas p cost
+def htGas (p : Plan) (cost : Nat → Nat → Nat) := 1+prefixSum (layerGas p cost) p.hs.length
 
 def layerResult (p : Plan) (seed sig v : Bytes) (x k : Nat) :=
   ((List.range k).map (fun i => (layerHeight p i, i))).foldlM
@@ -456,19 +455,18 @@ theorem ht_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
         | none => Halted false (wordBytes 0) g st ss e
         | some root => ∃ b, At code msg dst.toNat rest b g st ss rd e ∧ b.size = mem.size ∧
             Reg b 0x800 (base+layerBytes p p.hs.length) ∧ Holds b 0x920 root.toByteArray) := by
-  let inv := fun l e => ∃ g, g ≤ gas ∧ gas ≤ g+1+l*layerGas p cost ∧
+  let inv := fun l e => ∃ g, g ≤ gas ∧ gas ≤ g+1+prefixSum (layerGas p cost) l ∧
     AtLayer code msg (pc+1) dst rest g st ss rd p l base mem.size (layerResult p seed sig v x l) e
   unfold htGas at hg ⊢
   have loop : Hoare fork (inv 0) (inv p.hs.length) := by
     refine Triple.chain (F := inv) fun i hi => ?_
     rintro e ⟨g, upper, lower, state⟩
-    have budget : (i+1)*layerGas p cost ≤ p.hs.length*layerGas p cost :=
-      Nat.mul_le_mul_right _ hi
-    rw [Nat.succ_mul] at budget
+    have budget := prefixSum_mono (f := layerGas p cost) (Nat.succ_le_of_lt hi)
+    rw [prefixSum_succ] at budget
     cases run : layerResult p seed sig v x i with
     | none =>
       rw [run] at state
-      refine ⟨e, .refl _, g, upper, by rw [Nat.succ_mul]; omega, ?_⟩
+      refine ⟨e, .refl _, g, upper, by rw [prefixSum_succ]; omega, ?_⟩
       rw [layerResult_succ, run]
       exact state
     | some s =>
@@ -479,7 +477,7 @@ theorem ht_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
       obtain ⟨e', path, g', less, spent, result⟩ := layer_spec (gas := g) hf hd h hb subr
         hn le hlen key levels hp room src len hi more.2.1 more.2.2 current data length
         (by omega) (by omega) hr valid (by omega) e more.1
-      refine ⟨e', path, g', by omega, by rw [Nat.succ_mul]; omega, ?_⟩
+      refine ⟨e', path, g', by omega, by rw [prefixSum_succ]; omega, ?_⟩
       rw [layerResult_succ, run, ← sz]
       exact result
   refine Triple.seq (jumpdest lab.choose lab.choose_spec (by omega)) ?_

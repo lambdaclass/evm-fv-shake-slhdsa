@@ -157,7 +157,8 @@ def WotsItemAt (c : ByteArray) (o : Nat) (p : Plan) (body : Nat) : Prop :=
   ByteAt c o 0x5b ∧ DigitAt c (o+1) ∧ WriteAt c (o+30) 0x8e0 ∧
   TakeAt c (o+34) 0x920 p.n ∧ ChainAt c (o+55) p body
 
-def wotsItemGas (p : Plan) (cost : Nat → Nat → Nat) := 97 + 15*chainGas p cost + 30
+/-- The gas of one chain whose digit is `d`: it takes the `15-d` steps left to the end. -/
+def wotsItemGas (p : Plan) (cost : Nat → Nat → Nat) (d : Nat) := 97 + (15-d)*chainGas p cost + 30
 
 def skipBytes (p : Plan) : Nat := if p.plusC then 4 else 0
 
@@ -168,6 +169,31 @@ def wotsOffset (p : Plan) (off i : Nat) := off + (skipBytes p + i*p.n)
 
 theorem digit_bound (xs : Bytes) (i : Nat) : baseDigit xs 4 i ≤ 15 :=
   Nat.le_of_lt_succ (Nat.mod_lt _ (by decide : 0 < 16))
+
+/-- The chain steps that the first `k` digits of `xs` take. -/
+def chainSteps (xs : Bytes) (k : Nat) := prefixSum (fun i => 15 - baseDigit xs 4 i) k
+
+/-- Each digit and its steps make 15. -/
+theorem chainSteps_add (xs : Bytes) (k : Nat) : chainSteps xs k + digitSum xs k = 15*k := by
+  induction k with
+  | zero => simp [chainSteps, prefixSum, digitSum]
+  | succ k ih =>
+    have h := digit_bound xs k
+    simp only [chainSteps, prefixSum_succ] at ih ⊢
+    rw [digitSum_succ]
+    omega
+
+/-- The gas of the first `k` chains with their saves: 202 each, plus their steps. -/
+theorem items_gas (p : Plan) (cost : Nat → Nat → Nat) (xs : Bytes) (k : Nat) :
+    prefixSum (fun i => wotsItemGas p cost (baseDigit xs 4 i) + 75) k =
+      k*202 + chainSteps xs k * chainGas p cost := by
+  induction k with
+  | zero => simp [chainSteps, prefixSum]
+  | succ k ih =>
+    simp only [prefixSum_succ, chainSteps, wotsItemGas] at ih ⊢
+    have := Nat.add_mul (prefixSum (fun i => 15 - baseDigit xs 4 i) k) (15 - baseDigit xs 4 k)
+      (chainGas p cost)
+    omega
 
 theorem wots_slice {i : Nat} {sig : Bytes} (hi : i < p.chains) (len : wotsBytes p ≤ sig.length) :
     skipBytes p+i*p.n+p.n ≤ sig.length := by
@@ -203,10 +229,10 @@ theorem wots_item_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
     (src : Holds msg.data off sig.toByteArray) (len : wotsBytes p ≤ sig.length)
     (ir : Reg mem 0x8c0 i) (cur : Reg mem 0x800 (wotsOffset p off i))
     (space : 0x2400 ≤ mem.size) (ha : mem.size % 32 = 0)
-    (hr : rest.length+22 ≤ STACK_LIMIT) (hg : wotsItemGas p cost ≤ gas) :
+    (hr : rest.length+22 ≤ STACK_LIMIT) (hg : wotsItemGas p cost (baseDigit digits 4 i) ≤ gas) :
     Hoare fork (At code msg pc rest mem gas st ss rd)
       (fun e => ∃ b g, At code msg (pc+152) rest b g st ss rd e ∧
-        g ≤ gas ∧ gas ≤ g+wotsItemGas p cost ∧ b.size = mem.size ∧
+        g ≤ gas ∧ gas ≤ g+wotsItemGas p cost (baseDigit digits 4 i) ∧ b.size = mem.size ∧
         Reg b 0x800 (wotsOffset p off (i+1)) ∧
         Holds b 0x920 (wotsItem p seed u sig digits i).toByteArray ∧ ItemFrame mem b) := by
   obtain ⟨⟨a,a'⟩, d, wr, take, chain⟩ := h
@@ -221,7 +247,7 @@ theorem wots_item_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
   rw [List.size_toByteArray] at room
   have first := holds_slice (i := j) (n := p.n) src (by omega)
   have wc := wordCount_small (n := p.n) (by omega) le
-  have paid := Nat.mul_le_mul_right (chainGas p cost) (Nat.sub_le 15 val)
+  have same : (15-val)*chainGas p cost = (15-baseDigit digits 4 i)*chainGas p cost := rfl
   unfold wotsItemGas at hg ⊢
   refine Triple.seq (jumpdest a a' (by omega)) ?_
   refine Triple.seq (digit_spec hf d ir data (by omega) ds (by omega) (by omega) (by omega)) ?_
@@ -280,8 +306,11 @@ def WotsLoopAt (c : ByteArray) (o : Nat) (p : Plan) (body label : Nat) : Prop :=
   SaveLoopAt c (o+157) 0xb00 p.n p.chains (o+5) ∧
   CompressAt c (o+196) p 1 0xb00 (p.chains*p.n) body label
 
+/-- At most the chain steps of one WOTS signature: the digits of `leanSPHINCS` must sum to 375. -/
+def stepBound (p : Plan) := if p.plusC then 15*p.chains - 375 else 15*p.chains
+
 def wotsLoopGas (p : Plan) (cost : Nat → Nat → Nat) :=
-  8 + p.chains*(wotsItemGas p cost+75) + compressGas p cost 1 (p.chains*p.n)
+  8 + p.chains*202 + stepBound p*chainGas p cost + compressGas p cost 1 (p.chains*p.n)
 
 def WotsFinish (p : Plan) (seed : Bytes) (u : Pos) (sig digits : Bytes) :=
   th p seed u 1 0 0 ((List.range p.chains).flatMap (wotsItem p seed u sig digits))
@@ -296,6 +325,7 @@ theorem wots_loop_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
     (key : Holds msg.data 0 seed.toByteArray) (pos : SmallPos u) (regs : PosRegs mem u)
     (nc : 0 < p.chains) (fit : p.chains ≤ 2*digits.length) (ds : digits.length ≤ 64)
     (room : 0xb00+p.chains*p.n ≤ 0x1400) (data : Holds mem 0xa80 digits.toByteArray)
+    (steps : chainSteps digits p.chains ≤ stepBound p)
     (src : Holds msg.data off sig.toByteArray) (len : wotsBytes p ≤ sig.length)
     (cur : Reg mem 0x800 (off+skipBytes p)) (dep : Reg mem 0x940 height)
     (space : 0x2400 ≤ mem.size) (ha : mem.size % 32 = 0)
@@ -307,6 +337,8 @@ theorem wots_loop_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
         Reg b 0x800 (off+wotsBytes p) ∧ PosRegs b u ∧ Reg b 0x940 height ∧
         Holds b 0x920 (WotsFinish p seed u sig digits).toByteArray) := by
   obtain ⟨zero, item, save, compress⟩ := h
+  have total := items_gas p cost digits p.chains
+  have bound := Nat.mul_le_mul_right (chainGas p cost) steps
   unfold wotsLoopGas at hg ⊢
   simp only [STACK_LIMIT] at hr
   refine Triple.seq (zero_spec hf zero (by decide) (by omega) (by evm_room) (by omega)) ?_
@@ -322,8 +354,8 @@ theorem wots_loop_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
   have d := before _ _ (by decide) (by rw [List.size_toByteArray]; omega) (.inr (by decide)) data
   have r := before.pos (by decide) regs
   have depth := before.depth (by decide) dep
-  refine Triple.seq (collect_spec (mem := m) (item := wotsItem p seed u sig digits)
-    (cursor := wotsOffset p off) (fee := wotsItemGas p cost) hf save (by decide) (by omega)
+  refine Triple.seq (collect_fee_spec (mem := m) (item := wotsItem p seed u sig digits)
+    (cursor := wotsOffset p off) (fee := fun i => wotsItemGas p cost (baseDigit digits 4 i)) hf save (by decide) (by omega)
     (by omega) (by omega) nc (by omega) (by omega) le reg cur' (by evm_room) (by omega) ?_) ?_
   · intro j hj
     refine ⟨wots_item_length hj le len, ?_⟩
@@ -510,6 +542,20 @@ theorem prepare_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
           (.inl (by rw [size_wordBytes]; decide)) regs.2.2⟩
     · exact keep _ _ (.inr (by decide)) (.inl (by rw [size_wordBytes]; decide)) dep
 
+/-- Digits that pass the checks of `prepare` take at most `stepBound p` chain steps. -/
+theorem chainSteps_le (hp : p.chains = 2*p.n + (if p.plusC then 0 else 3)) {xs : Bytes}
+    (good : GoodSum p xs) : chainSteps (digitBytes p xs) p.chains ≤ stepBound p := by
+  have total := chainSteps_add (digitBytes p xs) p.chains
+  unfold stepBound
+  cases hc : p.plusC with
+  | false => simp only [Bool.false_eq_true, ↓reduceIte]; omega
+  | true =>
+    have sum := good hc
+    simp only [hc, ↓reduceIte, Nat.add_zero] at hp ⊢
+    simp only [digitBytes, hc, ↓reduceIte] at total ⊢
+    rw [hp] at total ⊢
+    omega
+
 def WotsAt (c : ByteArray) (o : Nat) (p : Plan) (body reject loop label : Nat) : Prop :=
   ByteAt c o 0x5b ∧ PrepareAt c (o+1) p body reject loop ∧ WotsLoopAt c loop p body label
 
@@ -557,7 +603,8 @@ theorem wots_spec (hf : .dencun ≤ fork) (hd : msg.data.size < 2^256)
       · rw [List.length_append, checksum, word_length]; omega
     obtain ⟨last, path, b, g', done, upper', lower', sz', cur', r', d', out⟩ :=
       wots_loop_spec (gas := g) hf hd chains hb subr hn le hlen key pos r (by omega)
-        fit.1 fit.2 room data src len current d (by omega) (by omega) hr valid (by omega) e he
+        fit.1 fit.2 room data (chainSteps_le hp good) src len current d (by omega) (by omega) hr
+        valid (by omega) e he
     rw [wots_roots hp length good]
     exact ⟨last, path, g', by omega, by omega, b, done, sz'.trans sz, cur', r', d', out⟩
 

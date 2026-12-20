@@ -347,7 +347,89 @@ theorem ArrayFrame.depth {m b : ByteArray} (f : ArrayFrame base m b)
     (lo : 0xb00 ≤ base) (d : Reg m 0x940 n) : Reg b 0x940 n :=
   f _ _ (by decide) (by rw [size_wordBytes]; omega) (.inr (by decide)) d
 
+/-- The sum of `f i` over the first `k` indices. -/
+def prefixSum (f : Nat → Nat) : Nat → Nat
+  | 0 => 0
+  | k+1 => prefixSum f k + f k
+
+theorem prefixSum_succ (f : Nat → Nat) (k : Nat) :
+    prefixSum f (k+1) = prefixSum f k + f k := rfl
+
+theorem prefixSum_mono {f : Nat → Nat} {j k : Nat} (h : j ≤ k) :
+    prefixSum f j ≤ prefixSum f k := by
+  induction h with
+  | refl => exact Nat.le_refl _
+  | step _ ih => rw [prefixSum_succ]; omega
+
+theorem prefixSum_const (c k : Nat) : prefixSum (fun _ => c) k = k*c := by
+  induction k with
+  | zero => rw [Nat.zero_mul]; rfl
+  | succ k ih => rw [prefixSum_succ, ih, Nat.succ_mul]
+
 set_option maxHeartbeats 900000 in
+/-- The save loop whose round `i` costs at most `fee i` before its save, which costs 75. -/
+theorem collect_fee_spec {cursor : Nat → Nat} {item : Nat → Bytes} {fee : Nat → Nat}
+    (hf : .dencun ≤ fork) (h : SaveLoopAt code pc base n count loop)
+    (lo : 0xb00 ≤ base) (room : base+count*n ≤ 0x19c0)
+    (space : 0x2400 ≤ mem.size) (ha : mem.size % 32 = 0)
+    (pos : 0 < count) (lim : count < 2^256) (hn : 0 < n) (le : n ≤ 32)
+    (reg : Reg mem 0x8c0 0) (cur : Reg mem 0x800 (cursor 0))
+    (hr : rest.length+4 ≤ STACK_LIMIT) (hg : prefixSum (fun i => fee i+75) count ≤ gas)
+    (step : ∀ i, i < count → (item i).length = n ∧
+      ∀ (m : ByteArray) (g : Nat), m.size = mem.size → ArrayFrame base mem m →
+        Reg m 0x8c0 i → Reg m 0x800 (cursor i) → fee i ≤ g →
+        Hoare fork (At code msg loop rest m g st ss rd)
+          (fun e => ∃ b g', At code msg pc rest b g' st ss rd e ∧
+            g' ≤ g ∧ g ≤ g'+fee i ∧ b.size = m.size ∧ Reg b 0x800 (cursor (i+1)) ∧
+            Holds b 0x920 (item i).toByteArray ∧ ItemFrame m b)) :
+    Hoare fork (At code msg loop rest mem gas st ss rd)
+      (fun e => ∃ b g, At code msg (pc+39) rest b g st ss rd e ∧
+        g ≤ gas ∧ gas ≤ g+prefixSum (fun i => fee i+75) count ∧ b.size = mem.size ∧
+        Reg b 0x800 (cursor count) ∧
+        Holds b base ((List.range count).flatMap item).toByteArray ∧
+        ((List.range count).flatMap item).length = count*n ∧ ArrayFrame base mem b) := by
+  let inv := fun i e => ∃ m g, At code msg (if i < count then loop else pc+39)
+    rest m g st ss rd e ∧ g ≤ gas ∧ gas ≤ g+prefixSum (fun i => fee i+75) i ∧
+    m.size = mem.size ∧ Reg m 0x8c0 i ∧ Reg m 0x800 (cursor i) ∧
+    Holds m base ((List.range i).flatMap item).toByteArray ∧
+    ((List.range i).flatMap item).length = i*n ∧ ArrayFrame base mem m
+  suffices run : Hoare fork (inv 0) (inv count) by
+    refine run.consequence (fun e he =>
+      ⟨mem, gas, ?_, by omega, Nat.le_add_right _ _, rfl, reg, cur, ?_, ?_,
+        fun _ _ _ _ _ x => x⟩) ?_
+    · rwa [ite_eq_left pos]
+    · exact holds_empty (by omega)
+    · simp
+    · rintro e ⟨b, g, he, upper, lower, sz, -, last, data, len, keep⟩
+      rw [ite_eq_right (Nat.lt_irrefl _)] at he
+      exact ⟨b, g, he, upper, lower, sz, last, data, len, keep⟩
+  refine Triple.chain (F := inv) fun i hi => ?_
+  rintro e ⟨m, g, he, upper, lower, sz, idx, off, prev, size, keep⟩
+  rw [ite_eq_left hi] at he
+  have fit : (i+1)*n ≤ count*n := Nat.mul_le_mul_right _ hi
+  have paid := prefixSum_mono (f := fun i => fee i+75) (Nat.succ_le_of_lt hi)
+  rw [Nat.succ_mul] at fit
+  simp only [prefixSum_succ] at paid
+  obtain ⟨len, body⟩ := step i hi
+  obtain ⟨e', r1, b, g', he', less, spent, sz', next, node, keep'⟩ :=
+    body m g sz keep idx off (by omega) e he
+  have roots := keep' _ _ (by omega) (by rw [List.size_toByteArray, size]; omega)
+    (.inr (by omega)) (.inr (by omega)) prev
+  obtain ⟨last, r2, c, done, sz'', j, finalCur, data, frame⟩ :=
+    save_loop_spec (gas := g') hf h lo (by omega) (by omega) (by omega) hi lim hn le
+      (keep'.reg idx) next roots size node len hr (by omega) e' he'
+  have eq : (List.range (i+1)).flatMap item = (List.range i).flatMap item ++ item i := by
+    rw [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+  refine ⟨last, r1.trans r2, c, _, done, by omega, ?_, sz''.trans (sz'.trans sz),
+    j, finalCur, ?_, ?_, ?_⟩
+  · simp only [prefixSum_succ]; omega
+  · rw [eq]; exact data
+  · rw [eq, List.length_append, size, len, Nat.succ_mul]
+  · intro a x low high sep old
+    exact frame a x low high sep
+      (keep' a x low (by omega) (by omega) (by omega) (keep a x low high sep old))
+
+/-- The save loop whose rounds all cost at most `fee` before their save. -/
 theorem collect_spec {cursor : Nat → Nat} {item : Nat → Bytes} {fee : Nat}
     (hf : .dencun ≤ fork) (h : SaveLoopAt code pc base n count loop)
     (lo : 0xb00 ≤ base) (room : base+count*n ≤ 0x19c0)
@@ -367,44 +449,10 @@ theorem collect_spec {cursor : Nat → Nat} {item : Nat → Bytes} {fee : Nat}
         g ≤ gas ∧ gas ≤ g+count*(fee+75) ∧ b.size = mem.size ∧ Reg b 0x800 (cursor count) ∧
         Holds b base ((List.range count).flatMap item).toByteArray ∧
         ((List.range count).flatMap item).length = count*n ∧ ArrayFrame base mem b) := by
-  let inv := fun i e => ∃ m g, At code msg (if i < count then loop else pc+39)
-    rest m g st ss rd e ∧ g ≤ gas ∧ gas ≤ g+i*(fee+75) ∧ m.size = mem.size ∧
-    Reg m 0x8c0 i ∧ Reg m 0x800 (cursor i) ∧
-    Holds m base ((List.range i).flatMap item).toByteArray ∧
-    ((List.range i).flatMap item).length = i*n ∧ ArrayFrame base mem m
-  suffices run : Hoare fork (inv 0) (inv count) by
-    refine run.consequence (fun e he =>
-      ⟨mem, gas, ?_, by omega, by omega, rfl, reg, cur, ?_, ?_, fun _ _ _ _ _ x => x⟩) ?_
-    · rwa [ite_eq_left pos]
-    · exact holds_empty (by omega)
-    · simp
-    · rintro e ⟨b, g, he, upper, lower, sz, -, last, data, len, keep⟩
-      rw [ite_eq_right (Nat.lt_irrefl _)] at he
-      exact ⟨b, g, he, upper, lower, sz, last, data, len, keep⟩
-  refine Triple.chain (F := inv) fun i hi => ?_
-  rintro e ⟨m, g, he, upper, lower, sz, idx, off, prev, size, keep⟩
-  rw [ite_eq_left hi] at he
-  have fit : (i+1)*n ≤ count*n := Nat.mul_le_mul_right _ hi
-  have paid : (i+1)*(fee+75) ≤ count*(fee+75) := Nat.mul_le_mul_right _ hi
-  rw [Nat.succ_mul] at fit paid
-  obtain ⟨len, body⟩ := step i hi
-  obtain ⟨e', r1, b, g', he', less, spent, sz', next, node, keep'⟩ :=
-    body m g sz keep idx off (by omega) e he
-  have roots := keep' _ _ (by omega) (by rw [List.size_toByteArray, size]; omega)
-    (.inr (by omega)) (.inr (by omega)) prev
-  obtain ⟨last, r2, c, done, sz'', j, finalCur, data, frame⟩ :=
-    save_loop_spec (gas := g') hf h lo (by omega) (by omega) (by omega) hi lim hn le
-      (keep'.reg idx) next roots size node len hr (by omega) e' he'
-  have eq : (List.range (i+1)).flatMap item = (List.range i).flatMap item ++ item i := by
-    rw [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-  refine ⟨last, r1.trans r2, c, _, done, by omega, ?_, sz''.trans (sz'.trans sz),
-    j, finalCur, ?_, ?_, ?_⟩
-  · rw [Nat.succ_mul]; omega
-  · rw [eq]; exact data
-  · rw [eq, List.length_append, size, len, Nat.succ_mul]
-  · intro a x low high sep old
-    exact frame a x low high sep
-      (keep' a x low (by omega) (by omega) (by omega) (keep a x low high sep old))
+  have run := collect_fee_spec (gas := gas) (fee := fun _ => fee) hf h lo room space ha pos lim hn le reg cur
+    hr (by rw [prefixSum_const]; exact hg) step
+  rw [prefixSum_const] at run
+  exact run
 
 def moveWidth (n : Nat) : Fin 33 := if n < 256 then 1 else 2
 

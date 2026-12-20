@@ -297,4 +297,45 @@ theorem leanSphincs_verify_runsOk (hf : .dencun ≤ fork) (fit : msg.data.size <
     RunsOk bound runChild evm within :=
   (leanSphincs_verify_spec hf fit hg).runsOk (fun _ ⟨_, _, _, h⟩ => h.2.1) hp within
 
+/-- The answer of a frame that spent at most `bound` of its `gas`: it halts with no error,
+returns the verdict word, and keeps the state and the substate. -/
+def AnswerWithin (profile : Profile) (msg : Message fork) (bound gas : Nat)
+    (st : State.TransactionState) (ss : Substate) (e : Evm fork Nat) : Prop :=
+  ∃ g, g ≤ gas ∧ gas - g ≤ bound ∧
+    Halted false (wordBytes (if verifyData profile msg.data.toList then 1 else 0)) g st ss e
+
+/-- The gas that the `leanSPHINCS` verifier spends at most, on any calldata. -/
+def leanSphincsMaxGas : Nat := 284641
+
+/-- The one calldata length that the `leanSPHINCS` verifier reads past its first check. -/
+theorem leanSphincs_required : requiredBytes (plan .leanSphincs) = 6852 := by decide
+
+/-- On calldata of that length, the bound of `leanSphincs_verify_spec` is `leanSphincsMaxGas`. -/
+theorem leanSphincsGas_required : leanSphincsGas 6852 = leanSphincsMaxGas := by decide +kernel
+
+/-- **The `leanSPHINCS` verifier answers every call within 284,641 gas.**
+
+From Dencun, on any calldata that fits a word and with at least `leanSphincsMaxGas` gas, it halts
+with no error and returns the verdict word. It keeps the state and the substate. Calldata of any
+other length than 6,852 bytes is rejected for 40 gas. -/
+theorem leanSphincs_verify_spec_max (hf : .dencun ≤ fork) (fit : msg.data.size < 2^256)
+    (hg : leanSphincsMaxGas ≤ gas) :
+    Spec fork (At leanSphincsCode msg 0 [] .empty gas st ss rd)
+      (AnswerWithin .leanSphincs msg leanSphincsMaxGas gas st ss) := by
+  by_cases ok : msg.data.size = 6852
+  · have eq : leanSphincsGas msg.data.size = leanSphincsMaxGas := by
+      rw [ok]; exact leanSphincsGas_required
+    exact (leanSphincs_verify_spec hf fit (by rw [eq]; exact hg)).consequence (fun _ x => x)
+      (fun _ ⟨g, hle, hsp, hh⟩ => ⟨g, hle, by rw [← eq]; exact hsp, hh⟩)
+  · have bad : badLength (plan .leanSphincs) msg.data.size := by
+      simp only [badLength, leanSphincs_required]
+      exact ok
+    have layout := leanSphincs_layout
+    have fee : badGas (plan .leanSphincs) = 40 := by decide
+    have paid : badGas (plan .leanSphincs) ≤ gas := by
+      rw [fee]; unfold leanSphincsMaxGas at hg; omega
+    exact (wrong_length_verify_spec (st := st) (ss := ss) (rd := rd) hf layout.1.1 layout.2.1
+      layout.2.2.1 fit bad paid).consequence (fun _ x => x)
+        (fun _ y => ⟨_, Nat.sub_le _ _, by rw [fee]; unfold leanSphincsMaxGas; omega, y⟩)
+
 end EvmShakeSlhDsa.SlhDsa.Proofs
