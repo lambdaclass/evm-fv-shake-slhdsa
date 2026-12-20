@@ -1994,6 +1994,20 @@ info: EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum.eq_2 : ∀ (f : ℕ → ℕ) (k : �
 #check @EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum.eq_2
 
 /--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.frameGas.eq_1 : ∀ (a : ℕ), EvmShakeSlhDsa.SlhDsa.Proofs.frameGas a [] = 0
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.frameGas.eq_1
+
+/--
+info: EvmShakeSlhDsa.SlhDsa.Proofs.frameGas.eq_2 : ∀ (a : ℕ) (v : UInt8) (tail : List UInt8),
+  EvmShakeSlhDsa.SlhDsa.Proofs.frameGas a (v :: tail) =
+    EvmShakeSlhDsa.SlhDsa.Proofs.byteGas a v + EvmShakeSlhDsa.SlhDsa.Proofs.frameGas (a + 1) tail
+-/
+#guard_msgs (whitespace := lax) in
+#check @EvmShakeSlhDsa.SlhDsa.Proofs.frameGas.eq_2
+
+/--
 info: def EvmShakeSlhDsa.SlhDsa.Proofs.startGas : EthLib.Cryptography.SlhDsa.Plan → (ℕ → ℕ → ℕ) → ℕ → ℕ :=
 fun p cost n =>
   (if p.plusC = true then 24 else 21) + EvmShakeSlhDsa.SlhDsa.Proofs.bufferGas p n +

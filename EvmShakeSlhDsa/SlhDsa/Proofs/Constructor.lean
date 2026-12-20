@@ -14,8 +14,8 @@ runtime byte for byte.
 
 The proofs cover the init frame up to its RETURN: the bytes it returns and the gas it executes.
 They do not cover what CREATE charges and checks around that frame: the EIP-3860 cost of the
-init code words, the base fee of CREATE, the code deposit of 200 gas a byte, and the checks on
-the returned code.
+init code words, the base fee of CREATE, the fork-specific code-deposit charges, and the checks
+on the returned code.
 
 The FIPS 205 Foundry tests deploy their runtimes through CREATE behind this constructor.
 The `leanSPHINCS` and `SHAKE256` Foundry tests place their runtimes with `vm.etch` instead.
@@ -135,8 +135,8 @@ The constructor never reads CALLVALUE, the call data, the state or the substate,
 for every message, whatever value it sends, and on every fork.
 
 The init frame spends exactly `initCodeGas runtime.size` up to its RETURN. That excludes the
-EIP-3860 cost of the init code words, the base fee of CREATE and the code deposit of 200 gas a
-byte. -/
+EIP-3860 cost of the init code words, the base fee of CREATE and the fork-specific code-deposit
+charges. -/
 theorem initCode_returns {runtime : ByteArray} (hs : runtime.size < 2 ^ 16)
     (hg : initCodeGas runtime.size ≤ gas) :
     Spec fork (At (initCode runtime) msg 0 [] .empty gas st ss rd)

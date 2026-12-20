@@ -18,7 +18,7 @@ leanSPHINCS is a separate scheme, not a FIPS 205 parameter set.
 ## Proof guarantees
 
 The checked theorem API and its transitive dependencies use only Lean's standard axioms:
-`[propext, Classical.choice, Quot.sound]`. The default build checks 242 names for this restriction.
+`[propext, Classical.choice, Quot.sound]`. The default build checks 244 names for this restriction.
 Concrete runtime proofs discharge the layout, subroutine, and assembler hypotheses;
 no Solidity/Yul compiler or `Asm.link` execution is in the proof's trusted computing base.
 
@@ -45,7 +45,7 @@ Theorems below are in `EvmShakeSlhDsa.Shake256.Proofs`.
   the relocated block returns after all 24 rounds with `keccakF A` in `[0, 1600)`.
   It preserves memory at offsets `≥ 1632` and state/substate, consuming exactly **52,285 gas**.
 
-- **Embedded SHAKE — `relocated_shake_subroutine_spec` (`Relocated.lean`).** The 4,515-byte subroutine
+- **Embedded SHAKE — `relocated_shake_subroutine_spec` (`Relocated.lean`).** The 4,514-byte subroutine
   requires `ShakeReloc code o`, `permBytesAt (o + 3140)`, and `o + 4298 < 65536`.
   Given input at `s ≥ 1920`, an output buffer at `d ≥ 1920`, word-aligned memory covering
   `d + n`, 21 free stack slots, a valid return destination, and sufficient gas, it writes
@@ -125,24 +125,25 @@ Exact **init-frame execution gas through `RETURN`** is **310** for `leanSphincsC
 **915** for `xofBytecode`, and **1,174** for each FIPS 205 runtime.
 
 These costs exclude EIP-3860's initcode word charge, the base `CREATE` fee,
-200 gas/byte code deposit, and `CREATE`'s checks on returned code.
+fork-specific code-deposit charges, and `CREATE`'s checks on returned code.
 The FIPS Foundry harness deploys through `CREATE` using this wrapper.
 The leanSPHINCS and SHAKE256 harnesses load their runtimes with `vm.etch`.
 
 ### Default-build checks
 
-- **Statements — `Checks/Statements.lean`.** **231 `#guard_msgs` pins** freeze public theorem
+- **Statements — `Checks/Statements.lean`.** **233 `#guard_msgs` pins** freeze public theorem
   signatures, literal gas bounds, and supporting definitions, including `perm_spec`,
   `relocated_shake_subroutine_spec`, `verifyData_encode`, `wrong_length_verify_spec`,
   all six literal FIPS gas bounds, `leanSphincsMaxGas`, and `verifierGas` helpers.
 
-- **Axioms — `Checks/Axioms.lean`.** `Lean.collectAxioms` checks **242 names** and fails
+- **Axioms — `Checks/Axioms.lean`.** `Lean.collectAxioms` checks **244 names** and fails
   `lake build` for missing constants or any dependency outside
   `[propext, Classical.choice, Quot.sound]`, rejecting `sorryAx`, `native_decide`, and custom axioms.
 
-- **Runtime bytes — `Checks/Bytecode.lean`.** **24 kernel-checked (`decide +kernel`) theorems**
-  pin all eight complete runtime `ByteArray`s: their exact literal 32-byte-word bytes,
-  exact byte lengths, and exact EthLib `keccak256` digests.
+- **Runtime bytes — `Checks/Bytecode.lean`.** **24 kernel-checked theorems** pin all eight
+  complete runtime `ByteArray`s: 16 proved with `decide +kernel` for their exact literal
+  32-byte-word bytes and exact EthLib `keccak256` digests, and 8 size proofs via
+  `NatCode.size_ofNat` for their exact byte lengths.
   With these pins fixed, a one-bit change in a prefix, `permBytesAt`, or round constants fails `lake build`.
 
 ## Results

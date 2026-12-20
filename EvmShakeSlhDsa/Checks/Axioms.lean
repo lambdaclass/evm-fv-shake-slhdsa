@@ -218,6 +218,8 @@ open private EvmShakeSlhDsa.Shake256.Proofs.ShakeReloc
   EvmShakeSlhDsa.SlhDsa.Proofs.fips256fGas_49952
   EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum.eq_1
   EvmShakeSlhDsa.SlhDsa.Proofs.prefixSum.eq_2
+  EvmShakeSlhDsa.SlhDsa.Proofs.frameGas.eq_1
+  EvmShakeSlhDsa.SlhDsa.Proofs.frameGas.eq_2
   EvmShakeSlhDsa.SlhDsa.Proofs.startGas
   EvmShakeSlhDsa.SlhDsa.Proofs.bufferGas
   EvmShakeSlhDsa.SlhDsa.Proofs.msgHashGas
