@@ -158,3 +158,21 @@ end EvmShakeSlhDsa.Checks
   EvmShakeSlhDsa.SlhDsa.Proofs.climbGas
   EvmShakeSlhDsa.Shake256.Proofs.xofCost
   EvmShakeSlhDsa.initCodeGas
+  EvmShakeSlhDsa.SlhDsa.Proofs.leanSphincsNumber
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128sPrefixNumber
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128fPrefixNumber
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192sPrefixNumber
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192fPrefixNumber
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256sPrefixNumber
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256fPrefixNumber
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128sShakeOff
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips128fShakeOff
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192sShakeOff
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips192fShakeOff
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256sShakeOff
+  EvmShakeSlhDsa.SlhDsa.Proofs.fips256fShakeOff
+  EvmShakeSlhDsa.Shake256.Proofs.prefixNumber
+  EvmShakeSlhDsa.Shake256.Proofs.runtimePrefix
+  EvmShakeSlhDsa.Shake256.Proofs.permBytesAt
+  EvmShakeSlhDsa.Shake256.Proofs.iotaCopyCode
+  EvmShakeSlhDsa.Shake256.Proofs.loopStepCode
